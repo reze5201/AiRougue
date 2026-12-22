@@ -29,28 +29,24 @@ namespace AiRougue.Runtime.Combat.Player
                 return;
             }
 
-            Vector3 aim = NormalizeDirection(context.AimDirection);
             float speed = character.BaseStats.ProjectileSpeed > 0f ? character.BaseStats.ProjectileSpeed : 18f;
             float maxRange = character.BaseStats.Range > 0f ? character.BaseStats.Range : 8f;
-            CombatTeam targetTeam = attacker.Team == CombatTeam.Player
-                ? CombatTeam.Enemy
-                : CombatTeam.Player;
+            if (context.CombatBridge != null && context.CombatBridge.BuffEngine != null)
+            {
+                speed = Mathf.Max(4f, context.CombatBridge.BuffEngine.Stats.GetFinal(AiRougue.Core.Stats.StatType.ProjectileSpeed));
+                maxRange = Mathf.Max(2f, context.CombatBridge.BuffEngine.Stats.GetFinal(AiRougue.Core.Stats.StatType.Range));
+            }
 
-            ProjectileSpawnData data = new ProjectileSpawnData();
-            data.ProjectileId = 0;
-            data.SourceActorId = attacker.ActorId;
-            data.TargetTeam = targetTeam;
-            data.Origin = context.Origin;
-            data.Direction = aim;
-            data.Speed = speed;
-            data.MaxRange = maxRange;
-            data.Damage = context.Damage;
-            data.IsCrit = context.IsCrit;
-            data.HitRadius = HitRadius;
-            data.AoeRadius = 0f;
-            data.Color = ProjectileColor;
-            data.CombatBridge = context.CombatBridge;
-            pool.Spawn(data);
+            FormAttackBehaviors.SpawnMultiSpreadProjectiles(
+                context,
+                1,
+                14f,
+                speed,
+                maxRange,
+                context.Damage,
+                HitRadius,
+                0f,
+                ProjectileColor);
         }
 
         private static Vector3 NormalizeDirection(Vector3 direction)

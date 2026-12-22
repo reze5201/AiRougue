@@ -202,7 +202,7 @@ namespace AiRougue.Tests.EditMode
             Assert.IsNotNull(db);
 
             Assert.AreEqual(3, db.Characters.Count);
-            Assert.AreEqual(76, db.Items.Count);
+            Assert.AreEqual(140, db.Items.Count);
             Assert.AreEqual(6, db.Floors.Count);
 
             CharacterDef melee;

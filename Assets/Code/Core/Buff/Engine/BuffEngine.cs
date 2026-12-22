@@ -1,14 +1,27 @@
 using System;
 using System.Collections.Generic;
+using AiRougue.Core.Buff.Active;
 using AiRougue.Core.Buff.Assembly;
 using AiRougue.Core.Buff.Element;
 using AiRougue.Core.Buff.Pool;
+using AiRougue.Core.Buff.Synergy;
 using AiRougue.Core.Combat;
 using AiRougue.Core.Data;
 using AiRougue.Core.Stats;
 
 namespace AiRougue.Core.Buff.Engine
 {
+    public struct ProjectileModifierSnapshot
+    {
+        public int ExtraPierce;
+        public int ExtraBounce;
+        public int ExtraSplit;
+        public bool HasReturn;
+        public bool SplitNoDamagePenalty;
+        public bool BounceBombActive;
+        public int ProjectileCount;
+    }
+
     public sealed class ItemAcquireOptions
     {
         public ElementType ChosenElement = ElementType.Fire;
@@ -55,6 +68,8 @@ namespace AiRougue.Core.Buff.Engine
         private readonly PoolDrawer poolDrawer;
         private readonly EffectHandlerRegistry effectRegistry;
         private readonly BuffEventLog eventLog;
+        private readonly SynergySystem synergies;
+        private readonly ActiveItemManager activeItems;
         private readonly Random rng;
 
         private readonly Dictionary<int, StatusPool> statusPoolsByActor = new Dictionary<int, StatusPool>();
@@ -84,15 +99,34 @@ namespace AiRougue.Core.Buff.Engine
         private float lastTopHitContextTime = -1f;
         private int lastTopHitTargetId = -1;
 
-        // 全局规则标志
+        // 全局规则标志与特殊状态
         private bool ruleReverseActive;
         private bool timeDilationActive;
         private bool overchargeResonanceActive;
         private bool instantResolveActive;
+        private bool elementOverloadActive;
+        private float nextElementOverloadReadyAt;
+        private bool familiarElementCopyActive;
+        private bool familiarElementEchoActive;
+        private bool familiarTriggerCopyActive;
+        private bool reverseInheritActive;
+        private bool costHealTickActive;
+        private int costEnemySpeedStacks;
+        private bool costRandomDisableActive;
+        private float nextRandomDisableAt = 15f;
+        private ComboInstance tempDisabledCombo;
+        private float tempDisableEndAt;
+        private bool statRandomizeActive;
+        private float nextStatRandomizeAt = 10f;
         private int activeItemCount;
         private int costItemCount;
         private bool hasFamiliarSource;
         private string currentFormId;
+
+        public event Action<string> OnFormChanged;
+        public event Action<ResonanceDef> OnResonanceActivated;
+        public event Action<SynergyDef> OnSynergyActivated;
+        public event Action OnPermanentFamiliarGained;
 
         public BuffEngine(
             GameConfigDatabase configDb,
@@ -124,6 +158,11 @@ namespace AiRougue.Core.Buff.Engine
             poolDrawer = new PoolDrawer(configDb, seed);
             effectRegistry = customRegistry ?? EffectHandlerRegistry.CreateDefault();
             eventLog = new BuffEventLog();
+            synergies = new SynergySystem();
+            activeItems = new ActiveItemManager();
+
+            synergies.OnResonanceActivated += HandleResonanceActivated;
+            synergies.OnSynergyActivated += HandleSynergyActivated;
         }
 
         public StatSheet Stats { get { return stats; } }
@@ -131,12 +170,27 @@ namespace AiRougue.Core.Buff.Engine
         public ElementChainEngine ElementChain { get { return elementChain; } }
         public PoolDrawer PoolDrawer { get { return poolDrawer; } }
         public BuffEventLog EventLog { get { return eventLog; } }
+        public SynergySystem Synergies { get { return synergies; } }
+        public ActiveItemManager ActiveItems { get { return activeItems; } }
         public IReadOnlyList<OwnedItemRecord> OwnedRecords { get { return ownedRecords; } }
         public float CurrentTime { get { return currentTime; } }
         public int PlayerActorId { get { return worldQuery != null ? worldQuery.PlayerActorId : 1; } }
         public int GlobalChainDepthBonus { get; private set; }
         public bool HasBlockCharge { get { return currentTime < blockExpireTime; } }
         public string CurrentFormId { get { return currentFormId; } }
+        public bool HasFamiliarElementCopy { get { return familiarElementCopyActive; } }
+        public bool HasFamiliarElementEcho { get { return familiarElementEchoActive; } }
+        public bool HasFamiliarTriggerCopy { get { return familiarTriggerCopyActive; } }
+        public float EnemySpeedMultiplier
+        {
+            get
+            {
+                if (costEnemySpeedStacks <= 0) return 1f;
+                float multPerStack = IsCostExemptActive ? 0.15f : 0.30f;
+                return 1f + costEnemySpeedStacks * multPerStack;
+            }
+        }
+        public bool IsCostExemptActive { get; private set; }
 
         public void SetWorldQuery(ICombatWorldQuery query)
         {
@@ -168,6 +222,12 @@ namespace AiRougue.Core.Buff.Engine
             statusPoolsByActor.Remove(actorId);
         }
 
+        public bool HasActorStatus(int actorId, StatusType status)
+        {
+            StatusPool pool;
+            return statusPoolsByActor.TryGetValue(actorId, out pool) && pool.HasStatus(status);
+        }
+
         public void GrantBlockCharge(float durationSeconds)
         {
             blockExpireTime = Math.Max(blockExpireTime, currentTime + Math.Max(0.1f, durationSeconds));
@@ -175,13 +235,227 @@ namespace AiRougue.Core.Buff.Engine
 
         public bool TryConsumeBlockCharge()
         {
+            float ignored;
+            return TryConsumeBlockCharge(out ignored);
+        }
+
+        public bool TryConsumeBlockCharge(out float bonusIronwallShield)
+        {
+            bonusIronwallShield = 0f;
             if (currentTime < blockExpireTime)
             {
                 blockExpireTime = -1f;
+                // syn_ironwall（铁壁）：格挡成功后额外获得 10 点护盾
+                if (synergies.HasSynergy("syn_ironwall"))
+                {
+                    bonusIronwallShield = 10f;
+                }
+
                 return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 获取当前投射物被动强化与两两协同汇总（供 Projectile / AttackBehavior 实时落地，绝不吞效果）。
+        /// </summary>
+        public ProjectileModifierSnapshot GetProjectileModifiers()
+        {
+            int pierce = 0;
+            int bounce = 0;
+            int split = 0;
+            bool hasReturn = false;
+
+            if (synergies.HasSynergy("syn_split_pierce"))
+            {
+                pierce += 1;
+            }
+
+            if (synergies.HasSynergy("syn_pierce_return"))
+            {
+                pierce += 2;
+            }
+
+            if (synergies.HasSynergy("syn_boomerang"))
+            {
+                bounce += 1;
+            }
+
+            int projCount = (int)Math.Round(stats.GetFinal(StatType.ProjectileCount));
+            // §11.2 冲突：form_beam 不享受投射物数量加成
+            if (currentFormId == "form_beam")
+            {
+                projCount = 1;
+            }
+
+            return new ProjectileModifierSnapshot
+            {
+                ExtraPierce = pierce,
+                ExtraBounce = bounce,
+                ExtraSplit = split,
+                HasReturn = hasReturn,
+                SplitNoDamagePenalty = synergies.HasSynergy("syn_split_pierce"),
+                BounceBombActive = synergies.HasSynergy("syn_bounce_bomb"),
+                ProjectileCount = Math.Max(1, projCount)
+            };
+        }
+
+        public void ChargeActivesOnRoomCleared()
+        {
+            activeItems.ChargeOnRoomCleared(IsSetActive("set_active"), 1);
+        }
+
+        /// <summary>
+        /// 触发指定槽位的主动道具（§9.3 全部 10 个主动道具落地执行 + 广播 OnActiveUse + res_guardian 元素护壁）。
+        /// </summary>
+        public bool UseActiveSlot(int slotIndex, Vec3 playerPosition, List<CombatCommand> outputCommands)
+        {
+            ItemDef used;
+            if (!activeItems.TryConsumeCharge(slotIndex, IsSetActive("set_active"), out used) || used == null)
+            {
+                return false;
+            }
+
+            BuffEventContext ctx = new BuffEventContext(nextEventId++, 1, GetBaseMaxDepth());
+            float atk = stats.GetFinal(StatType.AttackDamage);
+
+            switch (used.Id)
+            {
+                case "active_nuke":
+                    if (worldQuery != null)
+                    {
+                        float chainMult = Math.Max(1f, elementChain.Chain.Count);
+                        float dmg = atk * chainMult * 2.0f;
+                        worldQuery.GetAllAliveEnemies(queryBuffer);
+                        for (int i = 0; i < queryBuffer.Count; i++)
+                        {
+                            ActorSnapshot e = queryBuffer[i];
+                            outputCommands.Add(new CombatCommand
+                            {
+                                Kind = CombatCommandKind.DealDamage,
+                                SourceActorId = PlayerActorId,
+                                TargetActorId = e.ActorId,
+                                Position = e.Position,
+                                Value = dmg,
+                                StringParam = "active_nuke"
+                            });
+                            ResolveElementChainForTarget(e.ActorId, GetOrCreateStatusPool(e.ActorId), e.Position, ctx, outputCommands, 1.0f, 1.0f);
+                        }
+                    }
+                    break;
+
+                case "active_heal":
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.Heal,
+                        SourceActorId = PlayerActorId,
+                        TargetActorId = PlayerActorId,
+                        Value = stats.GetFinal(StatType.MaxHp) * 0.50f,
+                        StringParam = "active_heal"
+                    });
+                    break;
+
+                case "active_shield":
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.GrantInvulnerability,
+                        SourceActorId = PlayerActorId,
+                        TargetActorId = PlayerActorId,
+                        Duration = 10.0f,
+                        StringParam = "active_shield"
+                    });
+                    break;
+
+                case "active_summon_swarm":
+                    for (int i = 0; i < 5; i++)
+                    {
+                        outputCommands.Add(new CombatCommand
+                        {
+                            Kind = CombatCommandKind.SpawnFamiliar,
+                            SourceActorId = PlayerActorId,
+                            Position = playerPosition,
+                            Value = 1f,
+                            Duration = 10.0f * stats.GetFinal(StatType.FamiliarDuration),
+                            StringParam = "main_temp"
+                        });
+                    }
+                    break;
+
+                case "active_element_burst":
+                    if (worldQuery != null)
+                    {
+                        worldQuery.GetAllAliveEnemies(queryBuffer);
+                        for (int i = 0; i < queryBuffer.Count; i++)
+                        {
+                            ActorSnapshot e = queryBuffer[i];
+                            ResolveElementChainForTarget(e.ActorId, GetOrCreateStatusPool(e.ActorId), e.Position, ctx, outputCommands, 1.0f, 1.0f);
+                        }
+                    }
+                    break;
+
+                case "active_time_stop":
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.TimeStop,
+                        SourceActorId = PlayerActorId,
+                        Duration = 3.0f,
+                        StringParam = "active_time_stop"
+                    });
+                    break;
+
+                case "active_teleport":
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.TeleportRandomRoom,
+                        SourceActorId = PlayerActorId,
+                        StringParam = "active_teleport"
+                    });
+                    break;
+
+                case "active_reroll":
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.RerollActiveDraw,
+                        SourceActorId = PlayerActorId,
+                        StringParam = "active_reroll"
+                    });
+                    break;
+
+                case "active_duplicate":
+                    ElementType? tail = elementChain.GetTailElement();
+                    if (tail.HasValue)
+                    {
+                        elementChain.AppendElement(tail.Value);
+                    }
+                    break;
+
+                case "active_cost_remove":
+                    RemoveOneCostRecord();
+                    break;
+            }
+
+            // res_guardian（元素护壁）：使用主动时对全屏敌人结算 70% 强度元素链
+            if (synergies.HasResonance("res_guardian") && worldQuery != null)
+            {
+                worldQuery.GetAllAliveEnemies(queryBuffer);
+                for (int i = 0; i < queryBuffer.Count; i++)
+                {
+                    ActorSnapshot e = queryBuffer[i];
+                    ResolveElementChainForTarget(e.ActorId, GetOrCreateStatusPool(e.ActorId), e.Position, ctx, outputCommands, 1.0f, 0.70f);
+                }
+            }
+
+            GameEvent activeEvt = new GameEvent
+            {
+                Kind = GameEventKind.OnActiveUse,
+                SourceActorId = PlayerActorId,
+                TargetActorId = PlayerActorId,
+                Position = playerPosition,
+                Tag = used.Id
+            };
+            BroadcastInContext(activeEvt, ctx, outputCommands);
+            return true;
         }
 
         public PoolPlayerSnapshot BuildPoolSnapshot()
@@ -286,6 +560,9 @@ namespace AiRougue.Core.Buff.Engine
                 PartInstanceId = partInstanceId
             };
             ownedRecords.Add(record);
+
+            // 每次获得条目后自动重评 10 条以撒协同 + 10 条双生共鸣（上限 2）
+            synergies.Evaluate(assembly, elementChain, tagCounts, activeItems.Slots.Count, rng);
             return record;
         }
 
@@ -383,7 +660,7 @@ namespace AiRougue.Core.Buff.Engine
                 }
             }
 
-            // 3. 角色每秒回复
+            // 3. 角色每秒回复 & cost_heal_tick（血祭每秒扣 0.5% 最大生命，cost_exempt 减半）
             float regen = stats.GetFinal(StatType.Regen);
             if (regen > 0f)
             {
@@ -396,6 +673,48 @@ namespace AiRougue.Core.Buff.Engine
                     StringParam = "regen"
                 });
             }
+
+            if (costHealTickActive)
+            {
+                float drainRate = IsCostExemptActive ? 0.0025f : 0.005f;
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.DealDamage,
+                    SourceActorId = PlayerActorId,
+                    TargetActorId = PlayerActorId,
+                    Value = stats.GetFinal(StatType.MaxHp) * drainRate * deltaTime,
+                    StringParam = "cost_heal_tick"
+                });
+            }
+
+            // 4. cost_random_disable（每 15 秒随机禁用一个组合 3 秒）
+            if (costRandomDisableActive)
+            {
+                if (tempDisabledCombo != null && currentTime >= tempDisableEndAt)
+                {
+                    tempDisabledCombo.Enabled = true;
+                    tempDisabledCombo = null;
+                }
+
+                if (currentTime >= nextRandomDisableAt && assembly.Combos.Count > 0)
+                {
+                    nextRandomDisableAt = currentTime + 15f;
+                    ComboInstance picked = assembly.Combos[rng.Next(assembly.Combos.Count)];
+                    if (picked.Enabled)
+                    {
+                        picked.Enabled = false;
+                        tempDisabledCombo = picked;
+                        tempDisableEndAt = currentTime + (IsCostExemptActive ? 1.5f : 3.0f);
+                    }
+                }
+            }
+
+            // 5. stat_randomize（#152：每 10 秒随机交换两项属性的 buff 加区数值）
+            if (statRandomizeActive && currentTime >= nextStatRandomizeAt)
+            {
+                nextStatRandomizeAt = currentTime + 10f;
+                stats.SwapTwoAdditiveBonuses(rng);
+            }
         }
 
         public void ProcessEvent(GameEvent gameEvent, List<CombatCommand> outputCommands)
@@ -405,9 +724,22 @@ namespace AiRougue.Core.Buff.Engine
                 return;
             }
 
-            // 清理已死亡敌人的状态池
+            // 清理已死亡敌人的状态池（reverse_inherit 复制状态给最近主跟班）
             if (gameEvent.Kind == GameEventKind.OnKill && gameEvent.TargetActorId > 0)
             {
+                if (reverseInheritActive && worldQuery != null)
+                {
+                    StatusPool deadPool;
+                    if (statusPoolsByActor.TryGetValue(gameEvent.TargetActorId, out deadPool) && deadPool.ActiveCount > 0)
+                    {
+                        worldQuery.GetAllAliveFamiliars(false, queryBuffer);
+                        if (queryBuffer.Count > 0)
+                        {
+                            deadPool.CopyActiveTo(GetOrCreateStatusPool(queryBuffer[0].ActorId));
+                        }
+                    }
+                }
+
                 ClearActorStatusPool(gameEvent.TargetActorId);
             }
 
@@ -417,6 +749,7 @@ namespace AiRougue.Core.Buff.Engine
                 && Math.Abs(currentTime - lastTopHitContextTime) < 0.0001f
                 && gameEvent.TargetActorId == lastTopHitTargetId)
             {
+                ApplyCritResonanceHooks(gameEvent, lastTopHitContext, outputCommands);
                 BroadcastInContext(gameEvent, lastTopHitContext, outputCommands);
                 return;
             }
@@ -425,24 +758,47 @@ namespace AiRougue.Core.Buff.Engine
 
             if (gameEvent.Kind == GameEventKind.OnHit)
             {
-                // 连续命中计数器（2 秒内无命中清零）
-                if (currentTime - lastHitTime > 2.0f)
+                bool isFamiliarHit = gameEvent.Tag == "familiar_hit";
+
+                if (!isFamiliarHit)
                 {
-                    consecutiveHits = 0;
+                    // 连续命中计数器（2 秒内无命中清零）
+                    if (currentTime - lastHitTime > 2.0f)
+                    {
+                        consecutiveHits = 0;
+                    }
+
+                    consecutiveHits++;
+                    lastHitTime = currentTime;
+
+                    // 附录 A 关键顺序：命中 → 附魔元素附加 → 结算元素链 → 广播 on_hit
+                    if (attachedElements.Count > 0 && gameEvent.TargetActorId > 0)
+                    {
+                        ApplyAttachedElementsAndChain(gameEvent.TargetActorId, gameEvent.Position, ctx, outputCommands);
+                    }
+
+                    ApplyOnHitPassiveAndSynergyHooks(gameEvent, ctx, outputCommands);
+
+                    lastTopHitContext = ctx;
+                    lastTopHitContextTime = currentTime;
+                    lastTopHitTargetId = gameEvent.TargetActorId;
                 }
-
-                consecutiveHits++;
-                lastHitTime = currentTime;
-
-                // 附录 A 关键顺序：命中 → 附魔元素附加 → 结算元素链 → 广播 on_hit
-                if (attachedElements.Count > 0 && gameEvent.TargetActorId > 0)
+                else
                 {
-                    ApplyAttachedElementsAndChain(gameEvent.TargetActorId, gameEvent.Position, ctx, outputCommands);
+                    ApplyFamiliarHitHooks(gameEvent, ctx, outputCommands);
+                    if (!familiarTriggerCopyActive)
+                    {
+                        return;
+                    }
                 }
-
-                lastTopHitContext = ctx;
-                lastTopHitContextTime = currentTime;
-                lastTopHitTargetId = gameEvent.TargetActorId;
+            }
+            else if (gameEvent.Kind == GameEventKind.OnCrit)
+            {
+                ApplyCritResonanceHooks(gameEvent, ctx, outputCommands);
+            }
+            else if (gameEvent.Kind == GameEventKind.OnHurt)
+            {
+                ApplyOnHurtPassiveAndResonanceHooks(gameEvent, outputCommands);
             }
 
             BroadcastInContext(gameEvent, ctx, outputCommands);
@@ -473,7 +829,8 @@ namespace AiRougue.Core.Buff.Engine
             BuffEventContext parentCtx,
             List<CombatCommand> outputCommands,
             float durationMult,
-            float powerScale)
+            float powerScale,
+            int extraChainDepth = 0)
         {
             if (targetActorId <= 0)
             {
@@ -483,7 +840,7 @@ namespace AiRougue.Core.Buff.Engine
             StatusPool pool = GetOrCreateStatusPool(targetActorId);
             ApplySingleElementStatus(pool, element, durationMult, powerScale, outputCommands, targetActorId);
 
-            ResolveElementChainForTarget(targetActorId, pool, position, parentCtx, outputCommands, durationMult, powerScale);
+            ResolveElementChainForTarget(targetActorId, pool, position, parentCtx, outputCommands, durationMult, powerScale, extraChainDepth);
         }
 
         internal bool TryResolveSingleComboInContext(
@@ -851,7 +1208,8 @@ namespace AiRougue.Core.Buff.Engine
             BuffEventContext parentCtx,
             List<CombatCommand> outputCommands,
             float durationMult,
-            float powerScale)
+            float powerScale,
+            int extraChainDepth = 0)
         {
             if (elementChain.Chain.Count < 2)
             {
@@ -868,10 +1226,22 @@ namespace AiRougue.Core.Buff.Engine
             float elDmg = stats.GetFinal(StatType.ElementDamage);
             float setElMult = IsSetActive("set_element") && !elementChain.ChainLock ? 1.25f : 1.0f;
 
+            // §10.3 状态池易伤/标记对元素反应增伤
+            float statusElementAmp = 1.0f;
+            if (pool != null)
+            {
+                if (pool.HasStatus(StatusType.Mark)) statusElementAmp += 0.15f;
+                if (pool.HasStatus(StatusType.Vulnerable)) statusElementAmp += 0.20f;
+            }
+
+            int nextMaxDepth = Math.Min(
+                BuffEventContext.HardMaxDepth,
+                Math.Max(parentCtx.MaxDepth, BuffEventContext.DefaultMaxDepth + extraChainDepth + GlobalChainDepthBonus));
+
             for (int i = 0; i < res.Steps.Count; i++)
             {
                 ElementReactionStepResult step = res.Steps[i];
-                float reactionDamage = atk * 0.35f * step.FinalMultiplier * elDmg * setElMult * powerScale;
+                float reactionDamage = atk * 0.35f * step.FinalMultiplier * elDmg * setElMult * statusElementAmp * powerScale;
 
                 if (step.AoeRadius > 0f)
                 {
@@ -899,6 +1269,20 @@ namespace AiRougue.Core.Buff.Engine
                     });
                 }
 
+                // 若该反应施加冻结状态，真正下发 ApplyStun 冻住敌人
+                if (step.Reaction.AppliedStatus == StatusType.Freeze)
+                {
+                    float freezeDur = step.Reaction.AppliedDuration * (IsSetActive("set_ice") ? 1.50f : 1.0f);
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.ApplyStun,
+                        SourceActorId = PlayerActorId,
+                        TargetActorId = targetActorId,
+                        Duration = freezeDur,
+                        StringParam = "freeze"
+                    });
+                }
+
                 // §10.5：每个反应结算后按 depth+1 广播 on_element_combo
                 GameEvent comboEvt = new GameEvent
                 {
@@ -909,7 +1293,22 @@ namespace AiRougue.Core.Buff.Engine
                     Damage = reactionDamage,
                     Tag = step.Reaction.Id
                 };
-                BroadcastSubEvent(comboEvt, parentCtx.Depth + 1, parentCtx.MaxDepth, outputCommands);
+                BroadcastSubEvent(comboEvt, parentCtx.Depth + 1, nextMaxDepth, outputCommands);
+            }
+
+            // §10.5 元素风暴（火+冰+毒+电）：每上下文额外触发一次全屏元素爆发
+            if (res.TriggeredElementStorm && !parentCtx.TriggeredComboIds.Contains("__element_storm__"))
+            {
+                parentCtx.TriggeredComboIds.Add("__element_storm__");
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.SpawnAoeExplosion,
+                    SourceActorId = PlayerActorId,
+                    Position = position,
+                    Value = atk * 1.4f * elDmg * setElMult * powerScale,
+                    Radius = 12f,
+                    StringParam = "terminal_element_storm"
+                });
             }
         }
 
@@ -964,6 +1363,11 @@ namespace AiRougue.Core.Buff.Engine
                 {
                     hasFamiliarSource = true;
                 }
+
+                if (OnFormChanged != null)
+                {
+                    OnFormChanged(currentFormId);
+                }
                 return;
             }
 
@@ -973,13 +1377,21 @@ namespace AiRougue.Core.Buff.Engine
                 activeSets.Add(item.Id);
                 switch (item.Id)
                 {
+                    case "set_poison":
+                        elementChain.SetPoisonActive = true;
+                        break;
+                    case "set_shock":
+                        elementChain.SetShockActive = true;
+                        break;
                     case "set_projectile":
                         stats.AddAdditive(StatType.ProjectileCount, 1f);
                         stats.AddMultiplicative(StatType.ProjectileSpeed, 0.30f);
                         break;
                     case "set_familiar":
+                        hasFamiliarSource = true;
                         stats.AddAdditive(StatType.FamiliarMaxCount, 1f);
                         stats.AddAdditive(StatType.FamiliarStatInherit, 0.25f);
+                        if (OnPermanentFamiliarGained != null) OnPermanentFamiliarGained();
                         break;
                     case "set_element":
                         elementChain.SetElementActive = true;
@@ -995,7 +1407,8 @@ namespace AiRougue.Core.Buff.Engine
             // 4. 主动道具（active_*）
             if (item.Id.StartsWith("active_", StringComparison.Ordinal) && item.Id != "active_slot_up")
             {
-                activeItemCount++;
+                activeItems.Equip(item);
+                activeItemCount = activeItems.Slots.Count;
                 if (item.Id == "active_summon_swarm")
                 {
                     hasFamiliarSource = true;
@@ -1036,6 +1449,7 @@ namespace AiRougue.Core.Buff.Engine
                 case "familiar_count_up":
                     hasFamiliarSource = true;
                     stats.AddAdditive(StatType.FamiliarMaxCount, 1f);
+                    if (OnPermanentFamiliarGained != null) OnPermanentFamiliarGained();
                     break;
                 case "familiar_damage_up": stats.AddMultiplicative(StatType.FamiliarDamage, 0.20f); break;
                 case "familiar_speed_up": stats.AddMultiplicative(StatType.FamiliarAttackSpeed, 0.15f); break;
@@ -1048,13 +1462,19 @@ namespace AiRougue.Core.Buff.Engine
                 case "familiar_spawn_rate_up": stats.AddMultiplicative(StatType.FamiliarSpawnRate, -0.20f); break;
                 case "familiar_inherit_up": stats.AddAdditive(StatType.FamiliarElementInherit, 0.15f); break;
                 case "familiar_stat_inherit": stats.AddAdditive(StatType.FamiliarStatInherit, 0.30f); break;
+                case "familiar_element_copy": familiarElementCopyActive = true; break;
+                case "familiar_element_echo": familiarElementEchoActive = true; break;
+                case "familiar_trigger_copy": familiarTriggerCopyActive = true; break;
 
-                // 配对修饰器与元效果
+                // 配对修饰器与特殊条件/元效果
                 case "explosive_mod":
                 case "chain_mod":
                 case "melt_mod":
                 case "conduct_mod":
                     elementChain.SetPairedModifierOwned(item.Id, true);
+                    break;
+                case "element_overload":
+                    elementOverloadActive = true;
                     break;
                 case "recursion_deep":
                     GlobalChainDepthBonus += 2;
@@ -1077,6 +1497,9 @@ namespace AiRougue.Core.Buff.Engine
                 case "instant_resolve":
                     instantResolveActive = true;
                     break;
+                case "reverse_inherit":
+                    reverseInheritActive = true;
+                    break;
                 case "rule_reverse":
                     ruleReverseActive = true;
                     break;
@@ -1085,13 +1508,20 @@ namespace AiRougue.Core.Buff.Engine
                     elementChain.DurationMultiplier *= 1.5f;
                     break;
                 case "cost_exempt":
+                    IsCostExemptActive = true;
                     stats.SetCostExempt(true);
                     break;
                 case "stat_convert":
                     stats.SetStatConvert(true);
                     break;
+                case "stat_randomize":
+                    statRandomizeActive = true;
+                    break;
+                case "active_slot_up":
+                    activeItems.ExpandSlotLimit();
+                    break;
 
-                // 代价类（收益走加区，代价走减区）
+                // 代价类（全部 8 条，收益走加区，代价走减区）
                 case "cost_damage_up":
                     costItemCount++;
                     stats.AddAdditive(StatType.AttackDamage, 0.40f);
@@ -1107,6 +1537,280 @@ namespace AiRougue.Core.Buff.Engine
                     stats.AddAdditive(StatType.AttackDamage, 0.25f);
                     stats.AddMultiplicative(StatType.MaxHp, -0.20f);
                     break;
+                case "cost_slot_down":
+                    costItemCount++;
+                    stats.AddMultiplicative(StatType.AttackDamage, -0.10f);
+                    stats.AddMultiplicative(StatType.MaxHp, -0.10f);
+                    break;
+                case "cost_summon_down":
+                    costItemCount++;
+                    stats.AddAdditive(StatType.FamiliarStatInherit, 0.25f);
+                    stats.AddAdditive(StatType.FamiliarMaxCount, -1f);
+                    break;
+                case "cost_heal_tick":
+                    costItemCount++;
+                    stats.AddAdditive(StatType.ElementPower, 0.30f);
+                    costHealTickActive = true;
+                    break;
+                case "cost_enemy_speed":
+                    costItemCount++;
+                    stats.AddAdditive(StatType.AttackDamage, 0.35f);
+                    costEnemySpeedStacks++;
+                    break;
+                case "cost_random_disable":
+                    costItemCount++;
+                    stats.AddAdditive(StatType.AttackDamage, 0.35f);
+                    costRandomDisableActive = true;
+                    break;
+            }
+        }
+
+        private void HandleResonanceActivated(ResonanceDef res)
+        {
+            switch (res.Id)
+            {
+                case "res_melt": elementChain.ResMeltActive = true; break;
+                case "res_burn": elementChain.ResBurnActive = true; break;
+                case "res_shock": elementChain.ResShockActive = true; break;
+                case "res_crit": stats.AddAdditive(StatType.CritDamage, 0.15f); break;
+                case "res_overcharge": overchargeResonanceActive = true; break;
+            }
+
+            if (OnResonanceActivated != null)
+            {
+                OnResonanceActivated(res);
+            }
+        }
+
+        private void HandleSynergyActivated(SynergyDef syn)
+        {
+            if (syn.Id == "syn_boomerang")
+            {
+                stats.AddAdditive(StatType.AttackDamage, 0.15f);
+            }
+            else if (syn.Id == "syn_pierce_return")
+            {
+                stats.AddAdditive(StatType.AttackDamage, 0.20f);
+            }
+
+            if (OnSynergyActivated != null)
+            {
+                OnSynergyActivated(syn);
+            }
+        }
+
+        private void ApplyOnHitPassiveAndSynergyHooks(GameEvent hitEvent, BuffEventContext ctx, List<CombatCommand> outputCommands)
+        {
+            // 状态池易伤/破甲/熔甲与 set_ice 碎冰增伤（§10.3 & §11.1）
+            if (hitEvent.TargetActorId > 0 && hitEvent.Damage > 0f)
+            {
+                StatusPool targetPool;
+                if (statusPoolsByActor.TryGetValue(hitEvent.TargetActorId, out targetPool) && targetPool.ActiveCount > 0)
+                {
+                    float extraAmp = 0f;
+                    if (targetPool.HasStatus(StatusType.Vulnerable)) extraAmp += 0.20f;
+                    if (targetPool.HasStatus(StatusType.MeltArmor)) extraAmp += 0.30f;
+                    else if (targetPool.HasStatus(StatusType.ArmorBreak)) extraAmp += 0.15f;
+                    if (IsSetActive("set_ice") && targetPool.HasStatus(StatusType.Freeze)) extraAmp += 0.50f;
+
+                    if (extraAmp > 0f)
+                    {
+                        outputCommands.Add(new CombatCommand
+                        {
+                            Kind = CombatCommandKind.DealDamage,
+                            SourceActorId = PlayerActorId,
+                            TargetActorId = hitEvent.TargetActorId,
+                            Position = hitEvent.Position,
+                            Value = hitEvent.Damage * extraAmp,
+                            StringParam = "status_debuff_amp"
+                        });
+                    }
+                }
+            }
+
+            // 吸血（life_steal_up）
+            float lifeSteal = stats.GetFinal(StatType.LifeSteal);
+            if (lifeSteal > 0f && hitEvent.Damage > 0f)
+            {
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.Heal,
+                    SourceActorId = PlayerActorId,
+                    TargetActorId = PlayerActorId,
+                    Value = hitEvent.Damage * lifeSteal,
+                    StringParam = "life_steal"
+                });
+            }
+
+            // 处决（execute_up）
+            float execThreshold = stats.GetFinal(StatType.ExecuteThreshold);
+            if (execThreshold > 0f && hitEvent.TargetActorId > 0 && worldQuery != null)
+            {
+                ActorSnapshot targetSnap;
+                if (worldQuery.TryGetActorSnapshot(hitEvent.TargetActorId, out targetSnap)
+                    && targetSnap.IsAlive && targetSnap.MaxHp > 0f
+                    && (targetSnap.CurrentHp / targetSnap.MaxHp) <= execThreshold)
+                {
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.DealDamage,
+                        SourceActorId = PlayerActorId,
+                        TargetActorId = hitEvent.TargetActorId,
+                        Value = targetSnap.CurrentHp + 999f,
+                        StringParam = "execute"
+                    });
+                }
+            }
+
+            // res_barrage（弹幕炼金）：投射物命中附加链末端元素（80% 强度）
+            if (hitEvent.ProjectileId > 0 && hitEvent.TargetActorId > 0 && synergies.HasResonance("res_barrage"))
+            {
+                ElementType? tail = elementChain.GetTailElement();
+                if (tail.HasValue)
+                {
+                    ApplyElementAndResolveChain(hitEvent.TargetActorId, tail.Value, hitEvent.Position, ctx, outputCommands, 1.0f, 0.80f);
+                }
+            }
+
+            // syn_cluster（集束炸弹）：投射物命中额外爆炸（半径 1.8m，35% 伤害）
+            if (hitEvent.ProjectileId > 0 && synergies.HasSynergy("syn_cluster"))
+            {
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.SpawnAoeExplosion,
+                    SourceActorId = PlayerActorId,
+                    Position = hitEvent.Position,
+                    Value = Math.Max(1f, hitEvent.Damage * 0.35f),
+                    Radius = 1.8f,
+                    StringParam = "syn_cluster"
+                });
+            }
+
+            // element_overload（#134）：敌人身上状态 ≥4 时触发全屏元素爆发（3s CD）
+            if (elementOverloadActive && hitEvent.TargetActorId > 0 && currentTime >= nextElementOverloadReadyAt)
+            {
+                StatusPool sp;
+                if (statusPoolsByActor.TryGetValue(hitEvent.TargetActorId, out sp) && sp.ActiveCount >= 4)
+                {
+                    nextElementOverloadReadyAt = currentTime + 3.0f;
+                    outputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.SpawnAoeExplosion,
+                        SourceActorId = PlayerActorId,
+                        Position = hitEvent.Position,
+                        Value = stats.GetFinal(StatType.AttackDamage) * 1.6f * stats.GetFinal(StatType.ElementDamage),
+                        Radius = 12f,
+                        StringParam = "element_overload"
+                    });
+                }
+            }
+        }
+
+        private void ApplyFamiliarHitHooks(GameEvent hitEvent, BuffEventContext ctx, List<CombatCommand> outputCommands)
+        {
+            // syn_bomb_familiar（自爆跟班）：跟班/微型体命中爆炸（半径 1.8m，50% 伤害）
+            if (synergies.HasSynergy("syn_bomb_familiar"))
+            {
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.SpawnAoeExplosion,
+                    SourceActorId = PlayerActorId,
+                    Position = hitEvent.Position,
+                    Value = Math.Max(1f, hitEvent.Damage * 0.50f),
+                    Radius = 1.8f,
+                    StringParam = "syn_bomb_familiar"
+                });
+            }
+
+            // res_familiar（跟班齐射）或 familiar_element_copy：附加链末端元素
+            if (hitEvent.TargetActorId > 0 && (synergies.HasResonance("res_familiar") || familiarElementCopyActive))
+            {
+                ElementType? tail = elementChain.GetTailElement();
+                if (tail.HasValue)
+                {
+                    float elInherit = stats.GetFinal(StatType.FamiliarElementInherit);
+                    ApplyElementAndResolveChain(hitEvent.TargetActorId, tail.Value, hitEvent.Position, ctx, outputCommands, 1.0f, 0.80f * elInherit);
+                }
+            }
+
+            // familiar_element_echo（#70）：20% 概率结算当前元素链
+            if (familiarElementEchoActive && hitEvent.TargetActorId > 0 && rng.NextDouble() < 0.20)
+            {
+                float elInherit = stats.GetFinal(StatType.FamiliarElementInherit);
+                ResolveElementChainForTarget(hitEvent.TargetActorId, GetOrCreateStatusPool(hitEvent.TargetActorId), hitEvent.Position, ctx, outputCommands, 1.0f, elInherit);
+            }
+        }
+
+        private void ApplyCritResonanceHooks(GameEvent critEvent, BuffEventContext ctx, List<CombatCommand> outputCommands)
+        {
+            // res_crit（暴击弹幕）：暴击时额外发射 2 发追踪子弹（60% 攻击力）
+            if (synergies.HasResonance("res_crit"))
+            {
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.SpawnHomingBolts,
+                    SourceActorId = PlayerActorId,
+                    Position = critEvent.Position,
+                    Value = stats.GetFinal(StatType.AttackDamage) * 0.60f,
+                    Radius = 2f, // 2 发追踪弹
+                    StringParam = "res_crit"
+                });
+            }
+
+            // res_crit_element（元素暴击）：暴击时追加一次 70% 强度元素链结算
+            if (synergies.HasResonance("res_crit_element") && critEvent.TargetActorId > 0)
+            {
+                ResolveElementChainForTarget(critEvent.TargetActorId, GetOrCreateStatusPool(critEvent.TargetActorId), critEvent.Position, ctx, outputCommands, 1.0f, 0.70f);
+            }
+        }
+
+        private void ApplyOnHurtPassiveAndResonanceHooks(GameEvent hurtEvent, List<CombatCommand> outputCommands)
+        {
+            float atk = stats.GetFinal(StatType.AttackDamage);
+            float thornsMult = stats.GetFinal(StatType.ThornsDamage);
+
+            // res_thorns（荆棘壁垒）：受击时对 3.5m 内敌人造成 1.5× 攻击力爆炸伤害
+            if (synergies.HasResonance("res_thorns"))
+            {
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.SpawnAoeExplosion,
+                    SourceActorId = PlayerActorId,
+                    Position = hurtEvent.Position,
+                    Value = atk * 1.5f * thornsMult,
+                    Radius = 3.5f,
+                    StringParam = "res_thorns"
+                });
+            }
+            else if (thornsMult > 1.01f && hurtEvent.SourceActorId > 0 && hurtEvent.SourceActorId != PlayerActorId)
+            {
+                outputCommands.Add(new CombatCommand
+                {
+                    Kind = CombatCommandKind.DealDamage,
+                    SourceActorId = PlayerActorId,
+                    TargetActorId = hurtEvent.SourceActorId,
+                    Value = atk * 0.4f * thornsMult,
+                    StringParam = "thorns"
+                });
+            }
+        }
+
+        private void RemoveOneCostRecord()
+        {
+            for (int i = ownedRecords.Count - 1; i >= 0; i--)
+            {
+                if (ownedRecords[i].Def != null && ownedRecords[i].Def.Id.StartsWith("cost_", StringComparison.Ordinal))
+                {
+                    ownedRecords.RemoveAt(i);
+                    costItemCount = Math.Max(0, costItemCount - 1);
+                    if (costItemCount == 0)
+                    {
+                        costHealTickActive = false;
+                        costEnemySpeedStacks = 0;
+                        costRandomDisableActive = false;
+                    }
+                    return;
+                }
             }
         }
 

@@ -395,6 +395,7 @@ namespace AiRougue.Core.Buff.Assembly
                 {
                     ComboInstance removed = combos[i];
                     combos.RemoveAt(i);
+                    RepairDanglingTriggerTargets(removed.ComboId);
                     pendingModifiers.AddRange(removed.Modifiers);
                     TryMountPendingModifiers();
                     return true;
@@ -662,6 +663,35 @@ namespace AiRougue.Core.Buff.Assembly
             }
 
             return false;
+        }
+
+        private void RepairDanglingTriggerTargets(string removedComboId)
+        {
+            for (int i = 0; i < combos.Count; i++)
+            {
+                ComboInstance c = combos[i];
+                if (c.Effect == null || c.Effect.Def == null || c.Effect.Def.Id != "E_trigger")
+                {
+                    continue;
+                }
+
+                if (c.Effect.TargetComboId != removedComboId)
+                {
+                    continue;
+                }
+
+                string replacement = null;
+                for (int j = 0; j < combos.Count; j++)
+                {
+                    if (combos[j].ComboId != c.ComboId)
+                    {
+                        replacement = combos[j].ComboId;
+                        break;
+                    }
+                }
+
+                c.Effect.TargetComboId = replacement;
+            }
         }
     }
 }

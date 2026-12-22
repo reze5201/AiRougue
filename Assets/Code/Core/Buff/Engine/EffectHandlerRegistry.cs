@@ -83,6 +83,7 @@ namespace AiRougue.Core.Buff.Engine
             {
                 float maxHp = ctx.Engine.Stats.GetFinal(StatType.MaxHp);
                 float heal = maxHp * 0.02f * ctx.PowerScale;
+                bool holyBulwark = ctx.Engine.Synergies.HasSynergy("syn_holy_bulwark");
                 for (int i = 0; i < ctx.TargetActorIds.Count; i++)
                 {
                     ctx.OutputCommands.Add(new CombatCommand
@@ -93,6 +94,18 @@ namespace AiRougue.Core.Buff.Engine
                         Value = heal,
                         StringParam = EffectId
                     });
+
+                    if (holyBulwark)
+                    {
+                        ctx.OutputCommands.Add(new CombatCommand
+                        {
+                            Kind = CombatCommandKind.AddShield,
+                            SourceActorId = ctx.Engine.PlayerActorId,
+                            TargetActorId = ctx.TargetActorIds[i],
+                            Value = 2f,
+                            StringParam = "syn_holy_bulwark"
+                        });
+                    }
                 }
             }
         }
@@ -104,6 +117,8 @@ namespace AiRougue.Core.Buff.Engine
             public void Execute(EffectExecutionContext ctx)
             {
                 float shield = 5f * ctx.PowerScale;
+                bool holyBulwark = ctx.Engine.Synergies.HasSynergy("syn_holy_bulwark");
+                float maxHp = ctx.Engine.Stats.GetFinal(StatType.MaxHp);
                 for (int i = 0; i < ctx.TargetActorIds.Count; i++)
                 {
                     ctx.OutputCommands.Add(new CombatCommand
@@ -114,6 +129,18 @@ namespace AiRougue.Core.Buff.Engine
                         Value = shield,
                         StringParam = EffectId
                     });
+
+                    if (holyBulwark)
+                    {
+                        ctx.OutputCommands.Add(new CombatCommand
+                        {
+                            Kind = CombatCommandKind.Heal,
+                            SourceActorId = ctx.Engine.PlayerActorId,
+                            TargetActorId = ctx.TargetActorIds[i],
+                            Value = maxHp * 0.015f,
+                            StringParam = "syn_holy_bulwark"
+                        });
+                    }
                 }
             }
         }
@@ -127,6 +154,7 @@ namespace AiRougue.Core.Buff.Engine
                 ElementType el = ctx.Combo.Effect.ChosenElement;
                 float durMult = ctx.Combo.DurationMultiplier;
                 float valBonus = ctx.Combo.ElementValueBonus;
+                int extraDepth = ctx.Combo.ChainDepthBonus;
                 for (int i = 0; i < ctx.TargetActorIds.Count; i++)
                 {
                     ctx.Engine.ApplyElementAndResolveChain(
@@ -136,7 +164,8 @@ namespace AiRougue.Core.Buff.Engine
                         ctx.EventContext,
                         ctx.OutputCommands,
                         durMult,
-                        (1f + valBonus) * ctx.PowerScale);
+                        (1f + valBonus) * ctx.PowerScale,
+                        extraDepth);
                 }
             }
         }
@@ -147,14 +176,30 @@ namespace AiRougue.Core.Buff.Engine
 
             public void Execute(EffectExecutionContext ctx)
             {
+                bool isMicro = ctx.Combo.Effect.SpawnMicro;
                 ctx.OutputCommands.Add(new CombatCommand
                 {
                     Kind = CombatCommandKind.SpawnFamiliar,
                     SourceActorId = ctx.Engine.PlayerActorId,
                     Position = ctx.SourceEvent.Position,
                     Value = 1f,
-                    StringParam = ctx.Combo.Effect.SpawnMicro ? "micro" : "main"
+                    Duration = 12f * ctx.Engine.Stats.GetFinal(StatType.FamiliarDuration),
+                    StringParam = isMicro ? "micro" : "main"
                 });
+
+                // set_familiar_swarm：主跟班生成时额外生成 1 个微型体
+                if (!isMicro && ctx.Engine.IsSetActive("set_familiar_swarm"))
+                {
+                    ctx.OutputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.SpawnFamiliar,
+                        SourceActorId = ctx.Engine.PlayerActorId,
+                        Position = ctx.SourceEvent.Position,
+                        Value = 1f,
+                        Duration = 10f * ctx.Engine.Stats.GetFinal(StatType.FamiliarDuration),
+                        StringParam = "micro"
+                    });
+                }
             }
         }
 
@@ -178,6 +223,26 @@ namespace AiRougue.Core.Buff.Engine
                     Radius = radius,
                     StringParam = EffectId
                 });
+
+                // syn_elemental_burst（元素爆裂）：爆炸命中时对存活敌人附加元素链末端元素（60% 强度）
+                if (ctx.Engine.Synergies.HasSynergy("syn_elemental_burst"))
+                {
+                    ElementType? tail = ctx.Engine.ElementChain.GetTailElement();
+                    if (tail.HasValue)
+                    {
+                        for (int i = 0; i < ctx.TargetActorIds.Count; i++)
+                        {
+                            ctx.Engine.ApplyElementAndResolveChain(
+                                ctx.TargetActorIds[i],
+                                tail.Value,
+                                ctx.SourceEvent.Position,
+                                ctx.EventContext,
+                                ctx.OutputCommands,
+                                1.0f,
+                                0.60f * ctx.PowerScale);
+                        }
+                    }
+                }
 
                 // v2.6 触发链广播：爆炸命中存活敌人时按 depth+1 广播 on_hit
                 int nextDepth = ctx.EventContext.Depth + 1;
@@ -295,6 +360,21 @@ namespace AiRougue.Core.Buff.Engine
                         StringParam = EffectId
                     });
                 }
+
+                // syn_taunt_bomb（嘲讽炸弹）：嘲讽触发时在中心炸一次（半径 3.2m，80% 攻击力）
+                if (ctx.Engine.Synergies.HasSynergy("syn_taunt_bomb"))
+                {
+                    float atk = ctx.Engine.Stats.GetFinal(StatType.AttackDamage);
+                    ctx.OutputCommands.Add(new CombatCommand
+                    {
+                        Kind = CombatCommandKind.SpawnAoeExplosion,
+                        SourceActorId = ctx.Engine.PlayerActorId,
+                        Position = ctx.SourceEvent.Position,
+                        Value = atk * 0.80f * ctx.PowerScale,
+                        Radius = 3.2f,
+                        StringParam = "syn_taunt_bomb"
+                    });
+                }
             }
         }
 
@@ -335,8 +415,9 @@ namespace AiRougue.Core.Buff.Engine
                     return;
                 }
 
-                // §5 规则：目标组合在本上下文已触发过、处于 ICD 或停用则无效；否则在同上下文结算一次（不新增事件层）
-                ctx.Engine.TryResolveSingleComboInContext(targetCombo, ctx.SourceEvent, ctx.EventContext, ctx.OutputCommands, false);
+                // §5 规则：目标组合在本上下文已触发过、处于 ICD 或停用则无效；
+                // 否则强制绕过目标触发器的事件类型限制，按目标自身选择器与修饰器在同上下文结算一次（不新增事件层）
+                ctx.Engine.TryResolveSingleComboInContext(targetCombo, ctx.SourceEvent, ctx.EventContext, ctx.OutputCommands, true);
             }
         }
     }

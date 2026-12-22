@@ -44,8 +44,41 @@ namespace AiRougue.Runtime.Combat.Player
 
         public void SetBuffEngine(BuffEngine engine)
         {
+            if (buffEngine != null)
+            {
+                buffEngine.OnFormChanged -= HandleFormChanged;
+            }
+
             buffEngine = engine;
+            if (buffEngine != null)
+            {
+                buffEngine.OnFormChanged += HandleFormChanged;
+                if (!string.IsNullOrEmpty(buffEngine.CurrentFormId))
+                {
+                    HandleFormChanged(buffEngine.CurrentFormId);
+                }
+            }
+
             SyncMaxHpFromStats(false);
+        }
+
+        public void GrantInvulnerability(float duration)
+        {
+            invulnerableTimer = Mathf.Max(invulnerableTimer, Mathf.Max(0.1f, duration));
+        }
+
+        private void HandleFormChanged(string newFormId)
+        {
+            if (string.IsNullOrEmpty(newFormId) || attackRegistry == null)
+            {
+                return;
+            }
+
+            IAttackBehavior formBehavior;
+            if (attackRegistry.TryGet(newFormId, out formBehavior))
+            {
+                currentAttackBehavior = formBehavior;
+            }
         }
 
         public void SyncMaxHpFromStats(bool healToFull)
@@ -76,6 +109,7 @@ namespace AiRougue.Runtime.Combat.Player
         private float currentShield;
         private float attackCooldownRemaining;
         private float stunTimer;
+        private float invulnerableTimer;
         private Vector3 aimDirection = Vector3.forward;
         private bool isAlive;
         private bool initialized;
@@ -232,6 +266,11 @@ namespace AiRougue.Runtime.Combat.Player
             if (attackCooldownRemaining > 0f)
             {
                 attackCooldownRemaining = Mathf.Max(0f, attackCooldownRemaining - deltaTime);
+            }
+
+            if (invulnerableTimer > 0f)
+            {
+                invulnerableTimer = Mathf.Max(0f, invulnerableTimer - deltaTime);
             }
 
             HandleCharacterSwitchInput();
@@ -474,9 +513,26 @@ namespace AiRougue.Runtime.Combat.Player
                 return;
             }
 
-            // E_block 格挡检查（优先于闪避与护盾）
-            if (buffEngine != null && buffEngine.TryConsumeBlockCharge())
+            // 主动护盾无敌检查（active_shield 10秒无敌）
+            if (invulnerableTimer > 0f)
             {
+                if (billboard != null)
+                {
+                    billboard.TriggerHitFlash(Color.yellow, 0.06f);
+                }
+
+                return;
+            }
+
+            // E_block 格挡检查（优先于闪避与护盾；syn_ironwall 格挡成功 +10 护盾）
+            float ironwallShield;
+            if (buffEngine != null && buffEngine.TryConsumeBlockCharge(out ironwallShield))
+            {
+                if (ironwallShield > 0f)
+                {
+                    AddShield(ironwallShield);
+                }
+
                 if (billboard != null)
                 {
                     billboard.TriggerHitFlash(Color.cyan);

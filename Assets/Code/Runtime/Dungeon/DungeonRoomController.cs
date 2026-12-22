@@ -11,12 +11,33 @@ using UnityEngine;
 
 namespace AiRougue.Runtime.Dungeon
 {
+    public enum BossPotionKind
+    {
+        Heal = 0,
+        AttackUp = 1,
+        DefenseUp = 2,
+        MaxHpUp = 3
+    }
+
+    public sealed class BossPotionDrop
+    {
+        public BossPotionKind Kind;
+        public string DisplayName;
+        public string Description;
+        public Vector3 WorldPosition;
+        public GameObject Visual;
+        public bool Claimed;
+    }
+
     /// <summary>
     /// 元气骑士式单个地牢房间控制器：
-    /// 负责进房判定、战斗/Boss 房锁门刷怪与清怪开门，以及 Buff 祭坛/商店台/下一层传送门交互。
+    /// 负责进房判定、战斗/Boss 房锁门刷怪与清怪开门、清房后生成宝箱（Boss 额外掉落 1 瓶随机基础能力药剂），
+    /// 以及 Buff 祭坛/商店台/下一层传送门交互。
     /// </summary>
     public class DungeonRoomController : MonoBehaviour
     {
+        private const float InteractRadius = 2.35f;
+
         private RoomNode roomNode;
         private FloorDef floorDef;
         private Rect roomBounds;
@@ -27,6 +48,13 @@ namespace AiRougue.Runtime.Dungeon
 
         private GameObject interactableVisual;
         private Vector3 interactablePosition;
+        private GameObject rewardChestVisual;
+        private Vector3 rewardChestPosition;
+        private bool hasRewardChest;
+        private bool rewardChestClaimed;
+        private bool isBossRewardChest;
+        private BossPotionDrop bossPotion;
+
         private CombatBridge combatBridge;
         private ProjectilePool projectilePool;
         private PlayerController player;
@@ -38,6 +66,8 @@ namespace AiRougue.Runtime.Dungeon
 
         public event Action<DungeonRoomController> OnPlayerEnteredRoom;
         public event Action<DungeonRoomController> OnRoomCleared;
+        public event Action<DungeonRoomController, bool> OnChestInteracted;
+        public event Action<DungeonRoomController, BossPotionDrop> OnPotionInteracted;
         public event Action<DungeonRoomController> OnBuffAltarInteracted;
         public event Action<DungeonRoomController> OnShopInteracted;
         public event Action<DungeonRoomController> OnPortalInteracted;
@@ -94,7 +124,7 @@ namespace AiRougue.Runtime.Dungeon
             }
 
             interactableVisual = centerInteractable;
-            interactablePosition = center;
+            interactablePosition = centerInteractable != null ? centerInteractable.transform.position : center;
             combatBridge = bridge;
             projectilePool = pool;
             player = playerController;
@@ -157,25 +187,11 @@ namespace AiRougue.Runtime.Dungeon
                 return null;
             }
 
-            float sqrDist = SqrDistanceXZ(playerPos, interactablePosition);
-            if (sqrDist > 2.6f * 2.6f)
+            int bestKind;
+            string prompt;
+            if (FindBestNearbyInteractable(playerPos, out bestKind, out prompt))
             {
-                return null;
-            }
-
-            if (roomNode.Type == RoomType.BuffReward && !roomNode.RewardClaimed)
-            {
-                return "[E] 触碰 Buff 祭坛（三选一）";
-            }
-
-            if (roomNode.Type == RoomType.Shop)
-            {
-                return "[E] 打开商店与高阶重铸台";
-            }
-
-            if (roomNode.Type == RoomType.Boss && roomNode.Cleared)
-            {
-                return "[E] 踏入下一层传送门";
+                return prompt;
             }
 
             return null;
@@ -183,39 +199,130 @@ namespace AiRougue.Runtime.Dungeon
 
         public bool TryInteract(Vector3 playerPos)
         {
-            if (GetNearbyInteractPrompt(playerPos) == null)
+            if (roomNode == null || inCombat)
             {
                 return false;
             }
 
-            if (roomNode.Type == RoomType.BuffReward && !roomNode.RewardClaimed)
+            int bestKind;
+            string ignored;
+            if (!FindBestNearbyInteractable(playerPos, out bestKind, out ignored))
             {
-                if (OnBuffAltarInteracted != null)
-                {
-                    OnBuffAltarInteracted(this);
-                }
-                return true;
+                return false;
             }
 
-            if (roomNode.Type == RoomType.Shop)
+            switch (bestKind)
             {
-                if (OnShopInteracted != null)
-                {
-                    OnShopInteracted(this);
-                }
-                return true;
-            }
+                case 1: // 宝箱（战斗房 / Boss 房）
+                    rewardChestClaimed = true;
+                    if (rewardChestVisual != null)
+                    {
+                        rewardChestVisual.SetActive(false);
+                    }
 
-            if (roomNode.Type == RoomType.Boss && roomNode.Cleared)
-            {
-                if (OnPortalInteracted != null)
-                {
-                    OnPortalInteracted(this);
-                }
-                return true;
+                    if (OnChestInteracted != null)
+                    {
+                        OnChestInteracted(this, isBossRewardChest);
+                    }
+                    return true;
+
+                case 2: // Boss 随机药剂
+                    if (bossPotion != null && !bossPotion.Claimed)
+                    {
+                        bossPotion.Claimed = true;
+                        if (bossPotion.Visual != null)
+                        {
+                            bossPotion.Visual.SetActive(false);
+                        }
+
+                        if (OnPotionInteracted != null)
+                        {
+                            OnPotionInteracted(this, bossPotion);
+                        }
+                        return true;
+                    }
+                    return false;
+
+                case 3: // Buff 祭坛
+                    if (OnBuffAltarInteracted != null)
+                    {
+                        OnBuffAltarInteracted(this);
+                    }
+                    return true;
+
+                case 4: // 商店
+                    if (OnShopInteracted != null)
+                    {
+                        OnShopInteracted(this);
+                    }
+                    return true;
+
+                case 5: // Boss 下一层传送门
+                    if (OnPortalInteracted != null)
+                    {
+                        OnPortalInteracted(this);
+                    }
+                    return true;
             }
 
             return false;
+        }
+
+        private bool FindBestNearbyInteractable(Vector3 playerPos, out int bestKind, out string prompt)
+        {
+            bestKind = 0;
+            prompt = null;
+            float maxSqr = InteractRadius * InteractRadius;
+            float bestSqr = maxSqr;
+
+            // 1. 战斗 / Boss 宝箱
+            if (hasRewardChest && !rewardChestClaimed)
+            {
+                float d = SqrDistanceXZ(playerPos, rewardChestPosition);
+                if (d <= bestSqr)
+                {
+                    bestSqr = d;
+                    bestKind = 1;
+                    prompt = isBossRewardChest
+                        ? "[E] 拾取 Boss 宝箱（三选一 Buff）"
+                        : "[E] 拾取宝箱（三选一 Buff）";
+                }
+            }
+
+            // 2. Boss 随机基础能力药剂（仅 1 瓶）
+            if (bossPotion != null && !bossPotion.Claimed)
+            {
+                float d = SqrDistanceXZ(playerPos, bossPotion.WorldPosition);
+                if (d <= bestSqr)
+                {
+                    bestSqr = d;
+                    bestKind = 2;
+                    prompt = "[E] 拾取 " + bossPotion.DisplayName + "（" + bossPotion.Description + "）";
+                }
+            }
+
+            // 3. 房间原有中心交互台（祭坛 / 商店 / 传送门）
+            float centerSqr = SqrDistanceXZ(playerPos, interactablePosition);
+            if (centerSqr <= bestSqr)
+            {
+                if (roomNode.Type == RoomType.BuffReward && !roomNode.RewardClaimed)
+                {
+                    bestKind = 3;
+                    prompt = "[E] 触碰 Buff 祭坛（三选一）";
+                }
+                else if (roomNode.Type == RoomType.Shop)
+                {
+                    bestKind = 4;
+                    prompt = "[E] 打开商店与高阶重铸台";
+                }
+                else if (roomNode.Type == RoomType.Boss && roomNode.Cleared)
+                {
+                    bestKind = 5;
+                    prompt = "[E] 踏入下一层传送门";
+                }
+            }
+
+            return bestKind != 0;
         }
 
         public void MarkBuffRewardClaimed()
@@ -364,15 +471,152 @@ namespace AiRougue.Runtime.Dungeon
 
             SetDoorsLocked(false);
 
-            if (roomNode != null && roomNode.Type == RoomType.Boss && interactableVisual != null)
+            if (roomNode != null && roomNode.Type == RoomType.Combat)
             {
-                interactableVisual.SetActive(true);
+                SpawnRewardChest(roomCenter, false);
+            }
+            else if (roomNode != null && roomNode.Type == RoomType.Boss)
+            {
+                if (interactableVisual != null)
+                {
+                    interactableVisual.SetActive(true);
+                }
+
+                SpawnRewardChest(roomCenter + new Vector3(-2.4f, 0f, -0.8f), true);
+                SpawnRandomBossPotion(roomCenter + new Vector3(2.4f, 0f, -0.8f));
             }
 
             if (OnRoomCleared != null)
             {
                 OnRoomCleared(this);
             }
+        }
+
+        private void SpawnRewardChest(Vector3 worldPos, bool isBoss)
+        {
+            hasRewardChest = true;
+            rewardChestClaimed = false;
+            isBossRewardChest = isBoss;
+            rewardChestPosition = new Vector3(worldPos.x, 0f, worldPos.z);
+
+            GameObject prefab = null;
+            if (assetCatalog != null)
+            {
+                if (isBoss && !assetCatalog.TryGetPrefab("prop_boss_chest", out prefab))
+                {
+                    assetCatalog.TryGetPrefab("prop_chest", out prefab);
+                }
+                else if (!isBoss)
+                {
+                    assetCatalog.TryGetPrefab("prop_chest", out prefab);
+                }
+            }
+
+            if (prefab != null)
+            {
+                rewardChestVisual = Instantiate(prefab, transform, true);
+                rewardChestVisual.name = isBoss ? "BossRewardChest" : "CombatRewardChest";
+                rewardChestVisual.transform.position = rewardChestPosition;
+            }
+            else
+            {
+                Color color = isBoss ? new Color(1f, 0.48f, 0.12f) : new Color(0.96f, 0.78f, 0.18f);
+                rewardChestVisual = CreateDropVisual(
+                    PrimitiveType.Cube,
+                    isBoss ? "BossRewardChest" : "CombatRewardChest",
+                    rewardChestPosition + new Vector3(0f, 0.45f, 0f),
+                    isBoss ? new Vector3(1.35f, 0.9f, 1.05f) : new Vector3(1.1f, 0.75f, 0.85f),
+                    color);
+            }
+        }
+
+        private void SpawnRandomBossPotion(Vector3 worldPos)
+        {
+            BossPotionKind kind = (BossPotionKind)UnityEngine.Random.Range(0, 4);
+            string name;
+            string desc;
+            Color color;
+            switch (kind)
+            {
+                case BossPotionKind.Heal:
+                    name = "生命恢复药剂";
+                    desc = "回复 45% 最大生命";
+                    color = new Color(0.25f, 0.92f, 0.35f);
+                    break;
+                case BossPotionKind.AttackUp:
+                    name = "狂暴力量药剂";
+                    desc = "攻击力 +12%";
+                    color = new Color(0.95f, 0.25f, 0.22f);
+                    break;
+                case BossPotionKind.DefenseUp:
+                    name = "铁壁防御药剂";
+                    desc = "减伤 +6%，护盾 +20";
+                    color = new Color(0.28f, 0.62f, 1f);
+                    break;
+                default:
+                    name = "活力源泉药剂";
+                    desc = "最大生命 +25 并等量回复";
+                    color = new Color(0.95f, 0.42f, 0.85f);
+                    break;
+            }
+
+            Vector3 pos = new Vector3(worldPos.x, 0f, worldPos.z);
+            GameObject visual = null;
+            GameObject prefab;
+            if (assetCatalog != null && assetCatalog.TryGetPrefab("prop_potion", out prefab) && prefab != null)
+            {
+                visual = Instantiate(prefab, transform, true);
+                visual.name = "BossPotion_" + kind;
+                visual.transform.position = pos;
+            }
+            else
+            {
+                visual = CreateDropVisual(
+                    PrimitiveType.Cylinder,
+                    "BossPotion_" + kind,
+                    pos + new Vector3(0f, 0.45f, 0f),
+                    new Vector3(0.55f, 0.45f, 0.55f),
+                    color);
+            }
+
+            bossPotion = new BossPotionDrop
+            {
+                Kind = kind,
+                DisplayName = name,
+                Description = desc,
+                WorldPosition = pos,
+                Visual = visual,
+                Claimed = false
+            };
+        }
+
+        private GameObject CreateDropVisual(PrimitiveType type, string name, Vector3 worldPos, Vector3 scale, Color color)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(transform, true);
+            go.transform.position = worldPos;
+            go.transform.localScale = scale;
+
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                Destroy(col);
+            }
+
+            Renderer r = go.GetComponent<Renderer>();
+            if (r != null)
+            {
+                Shader shader = Shader.Find("Standard");
+                if (shader != null)
+                {
+                    Material mat = new Material(shader);
+                    mat.color = color;
+                    r.sharedMaterial = mat;
+                }
+            }
+
+            return go;
         }
 
         private void SetDoorsLocked(bool locked)

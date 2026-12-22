@@ -46,6 +46,7 @@ namespace AiRougue.Runtime.Combat.Player
             registry.Register(new MeleeSlashBehavior());
             registry.Register(new ArcherShotBehavior());
             registry.Register(new MageOrbBehavior());
+            FormAttackBehaviors.RegisterAllForms(registry);
             return registry;
         }
 

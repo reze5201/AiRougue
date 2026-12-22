@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using AiRougue.Core.Buff.Engine;
 using AiRougue.Core.Data;
 using AiRougue.Core.Dungeon;
+using AiRougue.Core.Meta;
 using AiRougue.Core.Stats;
 
 namespace AiRougue.Core.Run
@@ -50,7 +51,12 @@ namespace AiRougue.Core.Run
         public int TotalKills { get; private set; }
         public ShopReforgeService ReforgeService { get { return reforgeService; } }
 
-        public void StartRun(string characterId, int seed, ICombatWorldQuery worldQuery = null, int startingGold = 40)
+        public void StartRun(
+            string characterId,
+            int seed,
+            ICombatWorldQuery worldQuery = null,
+            int startingGold = 40,
+            MetaProgressionService metaService = null)
         {
             CharacterDef character;
             if (!configDb.TryGetCharacter(characterId, out character))
@@ -60,12 +66,18 @@ namespace AiRougue.Core.Run
 
             runSeed = seed;
             SelectedCharacter = character;
-            gold = Math.Max(0, startingGold);
+            int bonusGold = metaService != null ? metaService.GetBonusStartingGold() : 0;
+            gold = Math.Max(0, startingGold + bonusGold);
             TotalKills = 0;
             CurrentFloorIndex = 1;
             Status = RunStatus.Playing;
 
             BuffEngine = new BuffEngine(configDb, character, worldQuery, seed);
+            if (metaService != null)
+            {
+                metaService.ApplyMetaBonusesToStats(BuffEngine.Stats);
+            }
+
             GenerateCurrentFloor();
         }
 

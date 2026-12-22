@@ -2,18 +2,21 @@ using System;
 using System.Collections.Generic;
 using AiRougue.Core.Buff.Engine;
 using AiRougue.Core.Combat;
+using AiRougue.Runtime.Combat.Familiar;
+using AiRougue.Runtime.Combat.Projectile;
 using UnityEngine;
 
 namespace AiRougue.Runtime.Combat.Bridge
 {
     /// <summary>
-    /// 战斗桥接器：负责注册活跃战斗实体、实现纯 C# 战场查询（ICombatWorldQuery）、
-    /// 将 Unity 战斗事件上报给 Core（BuffEngine / ICombatEventSink），并把指令落地执行到场景中。
+    /// 战斗桥接器：负责注册活跃战斗实体与投射物、实现纯 C# 战场查询（ICombatWorldQuery）、
+    /// 将 Unity 战斗事件上报给 Core（BuffEngine / ICombatEventSink），并完整落地执行全部 12 类 CombatCommand。
     /// </summary>
     public class CombatBridge : MonoBehaviour, ICombatWorldQuery
     {
         private readonly Dictionary<int, ICombatActor> actorsById = new Dictionary<int, ICombatActor>();
         private readonly List<ICombatActor> actorList = new List<ICombatActor>();
+        private readonly Dictionary<int, Projectile.Projectile> activeProjectiles = new Dictionary<int, Projectile.Projectile>();
         private readonly Stack<List<CombatCommand>> commandBufferPool = new Stack<List<CombatCommand>>(4);
         private readonly Stack<List<ICombatActor>> queryBufferPool = new Stack<List<ICombatActor>>(4);
 
@@ -21,10 +24,15 @@ namespace AiRougue.Runtime.Combat.Bridge
         private int playerActorId = 1;
         private ICombatEventSink eventSink = new NullCombatEventSink();
         private BuffEngine buffEngine;
+        private ProjectilePool projectilePool;
+        private FamiliarManager familiarManager;
 
         public event Action<GameEvent> OnEventEmitted;
         public event Action<ICombatActor, int> OnActorKilled;
         public event Action<Vector3, float, float> OnAoeExplosionVisual;
+        public event Action<float> OnGrantPlayerInvulnerability;
+        public event Action OnTeleportRandomRoomRequested;
+        public event Action OnRerollDrawRequested;
 
         public ICombatEventSink EventSink
         {
@@ -64,6 +72,116 @@ namespace AiRougue.Runtime.Combat.Bridge
             {
                 buffEngine.SetWorldQuery(this);
             }
+        }
+
+        public void SetRuntimeExecutors(ProjectilePool pool, FamiliarManager famManager)
+        {
+            projectilePool = pool;
+            familiarManager = famManager;
+        }
+
+        public void RegisterProjectile(Projectile.Projectile projectile)
+        {
+            if (projectile != null && projectile.ProjectileId > 0)
+            {
+                activeProjectiles[projectile.ProjectileId] = projectile;
+            }
+        }
+
+        public void UnregisterProjectile(int projectileId)
+        {
+            if (projectileId > 0)
+            {
+                activeProjectiles.Remove(projectileId);
+            }
+        }
+
+        public void SpawnFamiliarDirect(Vector3 position, bool isMicro, float durationSeconds)
+        {
+            if (familiarManager != null)
+            {
+                familiarManager.SpawnFamiliar(position, isMicro, durationSeconds);
+            }
+        }
+
+        public void TriggerBounceBombExplosion(int sourceActorId, Vector3 center, float damage, float radius)
+        {
+            ExecuteCommand(new CombatCommand
+            {
+                Kind = CombatCommandKind.SpawnAoeExplosion,
+                SourceActorId = sourceActorId,
+                Position = ToCoreVec(center),
+                Value = damage,
+                Radius = radius,
+                StringParam = "syn_bounce_bomb"
+            });
+        }
+
+        public bool ExecuteActiveSlot(int slotIndex, Vector3 playerPosition)
+        {
+            if (buffEngine == null)
+            {
+                return false;
+            }
+
+            List<CombatCommand> buffer = commandBufferPool.Count > 0
+                ? commandBufferPool.Pop()
+                : new List<CombatCommand>(16);
+            buffer.Clear();
+            try
+            {
+                bool ok = buffEngine.UseActiveSlot(slotIndex, ToCoreVec(playerPosition), buffer);
+                if (ok)
+                {
+                    for (int i = 0; i < buffer.Count; i++)
+                    {
+                        ExecuteCommand(buffer[i]);
+                    }
+                }
+
+                return ok;
+            }
+            finally
+            {
+                buffer.Clear();
+                commandBufferPool.Push(buffer);
+            }
+        }
+
+        public void EmitFamiliarHit(int sourceActorId, int targetActorId, Vector3 position, float damage)
+        {
+            DispatchEvent(new GameEvent
+            {
+                Kind = GameEventKind.OnHit,
+                SourceActorId = sourceActorId,
+                TargetActorId = targetActorId,
+                Position = ToCoreVec(position),
+                Damage = damage,
+                Tag = "familiar_hit"
+            });
+        }
+
+        public void EmitSummon(int familiarActorId, Vector3 position, bool isMicro)
+        {
+            DispatchEvent(new GameEvent
+            {
+                Kind = GameEventKind.OnSummon,
+                SourceActorId = playerActorId,
+                TargetActorId = familiarActorId,
+                Position = ToCoreVec(position),
+                Tag = isMicro ? "micro" : "main"
+            });
+        }
+
+        public void EmitFamiliarDeath(int familiarActorId, Vector3 position)
+        {
+            DispatchEvent(new GameEvent
+            {
+                Kind = GameEventKind.OnFamiliarDeath,
+                SourceActorId = playerActorId,
+                TargetActorId = familiarActorId,
+                Position = ToCoreVec(position)
+            });
         }
 
         private void Update()
@@ -410,6 +528,86 @@ namespace AiRougue.Runtime.Combat.Bridge
                     {
                         hits.Clear();
                         queryBufferPool.Push(hits);
+                    }
+                    break;
+
+                case CombatCommandKind.SpawnFamiliar:
+                    if (familiarManager != null)
+                    {
+                        bool isMicro = command.StringParam == "micro";
+                        float dur = command.Duration > 0f ? command.Duration : 12f;
+                        familiarManager.SpawnFamiliar(ToUnityVec(command.Position), isMicro, dur);
+                    }
+                    break;
+
+                case CombatCommandKind.ModifyProjectile:
+                    Projectile.Projectile proj;
+                    if (command.ProjectileId > 0 && activeProjectiles.TryGetValue(command.ProjectileId, out proj) && proj != null)
+                    {
+                        proj.ApplyRuntimeModifier(command.StringParam, Mathf.Max(1, Mathf.RoundToInt(command.Value)));
+                    }
+                    break;
+
+                case CombatCommandKind.SpawnHomingBolts:
+                    if (projectilePool != null)
+                    {
+                        int count = Mathf.Clamp(Mathf.RoundToInt(command.Radius), 1, 6);
+                        Vector3 origin = ToUnityVec(command.Position);
+                        origin.y = 0.6f;
+                        for (int b = 0; b < count; b++)
+                        {
+                            float angle = (b * (360f / count) + UnityEngine.Random.Range(-25f, 25f)) * Mathf.Deg2Rad;
+                            Vector3 dir = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+                            projectilePool.Spawn(new ProjectileSpawnData
+                            {
+                                SourceActorId = command.SourceActorId,
+                                TargetTeam = CombatTeam.Enemy,
+                                Origin = origin,
+                                Direction = dir,
+                                Speed = 13f,
+                                MaxRange = 12f,
+                                Damage = Mathf.Max(1f, command.Value),
+                                IsCrit = false,
+                                HitRadius = 0.35f,
+                                Color = new Color(1f, 0.90f, 0.25f),
+                                CombatBridge = this,
+                                Pool = projectilePool,
+                                IsHoming = true,
+                                DisableSplitChain = true
+                            });
+                        }
+                    }
+                    break;
+
+                case CombatCommandKind.TimeStop:
+                    float stopDuration = command.Duration > 0f ? command.Duration : 3f;
+                    for (int i = 0; i < actorList.Count; i++)
+                    {
+                        if (actorList[i] != null && actorList[i].IsAlive && actorList[i].Team == CombatTeam.Enemy)
+                        {
+                            actorList[i].ApplyStun(stopDuration);
+                        }
+                    }
+                    break;
+
+                case CombatCommandKind.GrantInvulnerability:
+                    if (OnGrantPlayerInvulnerability != null)
+                    {
+                        OnGrantPlayerInvulnerability(command.Duration > 0f ? command.Duration : 10f);
+                    }
+                    break;
+
+                case CombatCommandKind.TeleportRandomRoom:
+                    if (OnTeleportRandomRoomRequested != null)
+                    {
+                        OnTeleportRandomRoomRequested();
+                    }
+                    break;
+
+                case CombatCommandKind.RerollActiveDraw:
+                    if (OnRerollDrawRequested != null)
+                    {
+                        OnRerollDrawRequested();
                     }
                     break;
             }

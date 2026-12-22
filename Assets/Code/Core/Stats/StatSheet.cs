@@ -144,6 +144,42 @@ namespace AiRougue.Core.Stats
             }
         }
 
+        /// <summary>
+        /// 方案.txt #152 stat_randomize：随机交换两项属性的 buff 加区数值（不触碰基础属性）。
+        /// </summary>
+        public bool SwapTwoAdditiveBonuses(Random rng)
+        {
+            if (additiveBonuses.Count < 2 || rng == null)
+            {
+                return false;
+            }
+
+            List<StatType> keys = new List<StatType>(additiveBonuses.Count);
+            foreach (KeyValuePair<StatType, float> kv in additiveBonuses)
+            {
+                if (Math.Abs(kv.Value) > 0.0001f)
+                {
+                    keys.Add(kv.Key);
+                }
+            }
+
+            if (keys.Count < 2)
+            {
+                return false;
+            }
+
+            int idxA = rng.Next(keys.Count);
+            int idxB = rng.Next(keys.Count - 1);
+            if (idxB >= idxA) idxB++;
+
+            StatType statA = keys[idxA];
+            StatType statB = keys[idxB];
+            float tmp = additiveBonuses[statA];
+            additiveBonuses[statA] = additiveBonuses[statB];
+            additiveBonuses[statB] = tmp;
+            return true;
+        }
+
         public float GetBaseWithMeta(StatType stat)
         {
             return GetRaw(baseValues, stat) + GetRaw(metaBonuses, stat);

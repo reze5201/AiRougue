@@ -11,7 +11,12 @@ namespace AiRougue.Core.Combat
         SpawnAoeExplosion = 3,
         ApplyStun = 4,
         SpawnFamiliar = 5,
-        ModifyProjectile = 6
+        ModifyProjectile = 6,
+        SpawnHomingBolts = 7,
+        TimeStop = 8,
+        GrantInvulnerability = 9,
+        TeleportRandomRoom = 10,
+        RerollActiveDraw = 11
     }
 
     /// <summary>

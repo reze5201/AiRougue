@@ -531,6 +531,454 @@
       "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
       "iconId": "", "description": "触发套装：[onHit] 标签达到 3 后激活，所有组合额外结算概率 +20 个百分点，效果数值 +25%",
       "params": { "requiredTag": "onHit", "requiredCount": 3 }
+    },
+    {
+      "id": "familiar_damage_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班伤害",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班伤害：召唤物伤害 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_speed_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班攻速",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班攻速：召唤物攻速 +15%（乘法）",
+      "params": { "value": 0.15, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_move_speed_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班移速",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班移速：召唤物移速 +15%（乘法）",
+      "params": { "value": 0.15, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_range_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班射程",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班射程：召唤物攻击范围 +25%（乘法）",
+      "params": { "value": 0.25, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_health_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班生命",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班生命：召唤物生命 +30%（乘法）",
+      "params": { "value": 0.30, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_size_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班体型",
+      "rarity": 2, "weight": 0.5, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班体型：召唤物体型 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_crit_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班暴击",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班暴击：召唤物暴击率 +10%（加法）",
+      "params": { "value": 0.10, "stackMode": "additive" }
+    },
+    {
+      "id": "familiar_duration_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "临时跟班时长",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "临时跟班时长：临时召唤物持续时间 +30%（乘法）",
+      "params": { "value": 0.30, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_spawn_rate_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "生成频率",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "生成频率：触发类召唤物生成间隔 -20%（乘法）",
+      "params": { "value": -0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "familiar_inherit_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "元素强度继承",
+      "rarity": 2, "weight": 0.8, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素强度继承：召唤物元素效果强度继承比例 +15%（默认 50%，上限 100%）",
+      "params": { "value": 0.15, "stackMode": "additive" }
+    },
+    {
+      "id": "familiar_stat_inherit", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "属性继承",
+      "rarity": 2, "weight": 0.6, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "属性继承：召唤物继承角色战斗属性系数 +30%（默认 50%，上限 100%）",
+      "params": { "value": 0.30, "stackMode": "additive" }
+    },
+    {
+      "id": "familiar_element_copy", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "元素复制",
+      "rarity": 2, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar", "element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素复制：召唤物生成时复制元素链最后一个元素",
+      "params": { "copyTailElement": true }
+    },
+    {
+      "id": "familiar_element_echo", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "元素回响",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar", "element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素回响：召唤物命中 20% 概率触发当前元素链结算（对命中目标）",
+      "params": { "echoChance": 0.20 }
+    },
+    {
+      "id": "familiar_trigger_copy", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "触发复制",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar", "onHit"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "触发复制：召唤物命中事件也触发角色监听 on_hit 的组合（共享组合 ICD）",
+      "params": { "copyTriggerEvents": true, "shareComboIcd": true }
+    },
+    {
+      "id": "active_nuke", "kind": "overall", "subkind": "overall", "pool": "active", "name": "核弹",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "核弹：对全屏敌人造成当前链强度 × 2 的伤害，并结算当前元素链",
+      "params": { "charge": 6, "damageMult": 2.0, "resolveChain": true }
+    },
+    {
+      "id": "active_heal", "kind": "overall", "subkind": "overall", "pool": "active", "name": "治疗",
+      "rarity": 2, "weight": 0.6, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "治疗：回复 50% 最大生命",
+      "params": { "charge": 4, "healPercent": 0.50 }
+    },
+    {
+      "id": "active_shield", "kind": "overall", "subkind": "overall", "pool": "active", "name": "护盾",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "护盾：获得 10 秒无敌护盾",
+      "params": { "charge": 3, "duration": 10.0 }
+    },
+    {
+      "id": "active_summon_swarm", "kind": "overall", "subkind": "overall", "pool": "active", "name": "召唤蜂群",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "召唤蜂群：召唤 5 个临时主跟班，持续 10 秒",
+      "params": { "charge": 5, "count": 5, "duration": 10.0 }
+    },
+    {
+      "id": "active_element_burst", "kind": "overall", "subkind": "overall", "pool": "active", "name": "元素爆发",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素爆发：对全屏敌人结算一次当前元素链（全部相邻对 + 终态，不含附加元素）",
+      "params": { "charge": 4, "resolveChain": true }
+    },
+    {
+      "id": "active_time_stop", "kind": "overall", "subkind": "overall", "pool": "active", "name": "时间停止",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "时间停止：敌人静止 3 秒",
+      "params": { "charge": 6, "duration": 3.0 }
+    },
+    {
+      "id": "active_teleport", "kind": "overall", "subkind": "overall", "pool": "active", "name": "传送",
+      "rarity": 2, "weight": 0.5, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "传送：传送到随机房间",
+      "params": { "charge": 2 }
+    },
+    {
+      "id": "active_reroll", "kind": "overall", "subkind": "overall", "pool": "active", "name": "重抽",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "重抽：重新生成当前三选一选项（不消耗抽取次数）",
+      "params": { "charge": 3 }
+    },
+    {
+      "id": "active_duplicate", "kind": "overall", "subkind": "overall", "pool": "active", "name": "复制",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "复制：复制当前元素链最后一个元素并追加到链尾（链满按 FIFO）",
+      "params": { "charge": 5 }
+    },
+    {
+      "id": "active_cost_remove", "kind": "overall", "subkind": "overall", "pool": "active", "name": "代价移除",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "代价移除：移除一个代价 buff（玩家选择）",
+      "params": { "charge": 4, "removeCostCount": 1 }
+    },
+    {
+      "id": "form_melee_throw", "kind": "overall", "subkind": "overall", "pool": "form", "name": "近战掷出",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["melee", "return"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "近战掷出：主攻击变为掷出返回",
+      "params": { "formTags": ["melee", "return"], "exclusiveGroup": "return" }
+    },
+    {
+      "id": "form_boomerang", "kind": "overall", "subkind": "overall", "pool": "form", "name": "回旋",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["melee", "projectile", "return"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "回旋：主攻击变为回旋标",
+      "params": { "formTags": ["melee", "projectile", "return"], "exclusiveGroup": "return" }
+    },
+    {
+      "id": "form_spell_sword", "kind": "overall", "subkind": "overall", "pool": "form", "name": "法术剑气",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["melee", "projectile"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "法术剑气：主攻击释放剑气",
+      "params": { "formTags": ["melee", "projectile"], "exclusiveGroup": "" }
+    },
+    {
+      "id": "form_beam", "kind": "overall", "subkind": "overall", "pool": "form", "name": "光束",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["beam", "aoe"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "光束：主攻击变为持续光束",
+      "params": { "formTags": ["beam", "aoe"], "exclusiveGroup": "beam" }
+    },
+    {
+      "id": "form_laser", "kind": "overall", "subkind": "overall", "pool": "form", "name": "激光",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["beam", "pierce"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "激光：主攻击变为瞬发激光",
+      "params": { "formTags": ["beam", "pierce"], "exclusiveGroup": "beam" }
+    },
+    {
+      "id": "form_chain_lightning", "kind": "overall", "subkind": "overall", "pool": "form", "name": "连锁闪电",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["chain", "element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "连锁闪电：主攻击变为连锁闪电",
+      "params": { "formTags": ["chain", "element"], "exclusiveGroup": "" }
+    },
+    {
+      "id": "form_summon_attack", "kind": "overall", "subkind": "overall", "pool": "form", "name": "召唤攻击",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar", "spawn"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "召唤攻击：主攻击变为召唤物攻击",
+      "params": { "formTags": ["familiar", "spawn"], "exclusiveGroup": "summon" }
+    },
+    {
+      "id": "form_orbital", "kind": "overall", "subkind": "overall", "pool": "form", "name": "环绕攻击",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["orbit", "aoe"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "环绕攻击：主攻击变为环绕物",
+      "params": { "formTags": ["orbit", "aoe"], "exclusiveGroup": "summon" }
+    },
+    {
+      "id": "chain_mod", "kind": "overall", "subkind": "overall", "pool": "element", "name": "连锁增强",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "连锁增强：元素链含 [shock]（感电）时，感电连锁 +2 个目标",
+      "params": { "reaction": "shock", "condition": "contains_shock", "chainExtraTargets": 2 }
+    },
+    {
+      "id": "conduct_mod", "kind": "overall", "subkind": "overall", "pool": "element", "name": "导电增强",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "导电增强：含 (冰,电) 相邻对时，导电反应范围 +50%",
+      "params": { "reaction": "conduct", "condition": "adjacent_ice_shock", "radiusMult": 1.5 }
+    },
+    {
+      "id": "element_overload", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "元素过载",
+      "rarity": 4, "weight": 0.15, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素过载：敌人身上 debuff 标签 ≥4 时，对其触发一次全屏元素爆发（每 3 秒最多一次）",
+      "params": { "minDebuffTags": 4, "cooldown": 3.0 }
+    },
+    {
+      "id": "tag_fusion", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "标签融合",
+      "rarity": 4, "weight": 0.12, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "标签融合：元素链中相邻的两种元素获得“融合”标记，共享这两种元素的利用状态",
+      "params": { "fusion": true }
+    },
+    {
+      "id": "cost_damage_up", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "狂暴",
+      "rarity": 2, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "狂暴：伤害加区 +40%，移速 -15%",
+      "params": { "benefitStat": "damage_add", "benefitValue": 0.40, "costStat": "move_speed_mult", "costValue": -0.15 }
+    },
+    {
+      "id": "cost_speed_up", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "疾速",
+      "rarity": 2, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "疾速：攻速加区 +30%，冷却时间 +10%",
+      "params": { "benefitStat": "attack_speed_add", "benefitValue": 0.30, "costStat": "cooldown_mult", "costValue": 0.10 }
+    },
+    {
+      "id": "cost_health_down", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "舍身",
+      "rarity": 2, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "舍身：伤害加区 +25%，最大生命 -20%",
+      "params": { "benefitStat": "damage_add", "benefitValue": 0.25, "costStat": "max_hp_mult", "costValue": -0.20 }
+    },
+    {
+      "id": "cost_slot_down", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "超载",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "超载：备用形态槽 +1（可自由切换，任意时刻仅激活一个形态及其 formTags），所有属性最终值 ×0.9",
+      "params": { "extraFormSlot": 1, "finalStatMult": 0.9 }
+    },
+    {
+      "id": "cost_summon_down", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "献祭召唤",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "献祭召唤：召唤物属性继承系数 +25%（上限 100%），主跟班上限 -1",
+      "params": { "familiarStatInheritAdd": 0.25, "familiarMaxCountAdd": -1 }
+    },
+    {
+      "id": "cost_heal_tick", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "血祭",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "血祭：元素效果强度加区 +30%，每秒扣 0.5% 最大生命",
+      "params": { "elementPowerAdd": 0.30, "hpDrainPerSecond": 0.005 }
+    },
+    {
+      "id": "cost_enemy_speed", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "挑衅",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "挑衅：伤害加区 +35%，本场敌人移速 +30%",
+      "params": { "damageAdd": 0.35, "enemySpeedMult": 0.30 }
+    },
+    {
+      "id": "cost_random_disable", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "紊乱",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "紊乱：伤害加区 +35%，每 15 秒随机一个已获得效果失效 3 秒",
+      "params": { "damageAdd": 0.35, "disableInterval": 15.0, "disableDuration": 3.0 }
+    },
+    {
+      "id": "instant_resolve", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "瞬间结算",
+      "rarity": 4, "weight": 0.15, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["dot"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "瞬间结算：所有持续伤害在施加时一次性结算（总伤害 ×0.6），不再跳伤",
+      "params": { "instantDotMult": 0.6 }
+    },
+    {
+      "id": "stack_share", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "效果共享",
+      "rarity": 4, "weight": 0.10, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "效果共享：元素链中同一元素去重（只保留最后一次加入的位置）",
+      "params": { "dedupeKeepLatest": true }
+    },
+    {
+      "id": "reverse_inherit", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "反向继承",
+      "rarity": 4, "weight": 0.10, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "反向继承：敌人死亡时，其未过期状态复制给最近的主跟班（剩余时间不变）",
+      "params": { "copyStatusOnEnemyDeath": true }
+    },
+    {
+      "id": "chain_reverse", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "链反转",
+      "rarity": 4, "weight": 0.10, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "链反转：元素链从右到左结算；顺序终态按反转后的顺序匹配",
+      "params": { "reverseResolve": true }
+    },
+    {
+      "id": "chain_lock", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "链锁定",
+      "rarity": 4, "weight": 0.08, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "链锁定：元素链不再接受新元素追加（active_duplicate 等无效）",
+      "params": { "lockAppend": true }
+    },
+    {
+      "id": "stat_convert", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "属性转化",
+      "rarity": 4, "weight": 0.10, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "属性转化：角色移速的 50% 转为攻速加区加成；移速变为原来的 50%（受下限约束）",
+      "params": { "moveSpeedToAttackSpeedRatio": 0.5 }
+    },
+    {
+      "id": "stat_randomize", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "属性随机",
+      "rarity": 4, "weight": 0.08, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "属性随机：每 10 秒随机交换两项属性的加区数值（只交换 buff 加值部分，不交换基础值）",
+      "params": { "interval": 10.0 }
+    },
+    {
+      "id": "cost_exempt", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "代价豁免",
+      "rarity": 4, "weight": 0.08, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "代价豁免：所有代价的不利数值 ×0.5，代价类 buff 的收益不变",
+      "params": { "penaltyMult": 0.5 }
+    },
+    {
+      "id": "time_dilation", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "时间膨胀",
+      "rarity": 4, "weight": 0.10, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "时间膨胀：元素/状态持续时间 +50%，所有组合 ICD +50%",
+      "params": { "durationMult": 1.5, "icdMult": 1.5 }
+    },
+    {
+      "id": "rule_reverse", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "规则反转",
+      "rarity": 4, "weight": 0.08, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "规则反转：所有监听 on_hit 的组合改为监听 on_hurt（T_crit 的 on_crit 不受影响）",
+      "params": { "reverseOnHitToOnHurt": true }
+    },
+    {
+      "id": "active_slot_up", "kind": "overall", "subkind": "overall", "pool": "active", "name": "主动槽扩展",
+      "rarity": 4, "weight": 0.08, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "主动槽扩展：主动道具槽位 2→3",
+      "params": { "maxSlots": 3 }
+    },
+    {
+      "id": "set_ice", "kind": "overall", "subkind": "overall", "pool": "set", "name": "冰霜套装",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "冰霜套装：[ice] 标签达到 2 后激活，冻结/减速持续时间 +50%，对冻结目标伤害 +50%",
+      "params": { "requiredTag": "ice", "requiredCount": 2 }
+    },
+    {
+      "id": "set_poison", "kind": "overall", "subkind": "overall", "pool": "set", "name": "剧毒套装",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "剧毒套装：[poison] 标签达到 2 后激活，毒效果不衰减，毒爆范围 +50%",
+      "params": { "requiredTag": "poison", "requiredCount": 2 }
+    },
+    {
+      "id": "set_shock", "kind": "overall", "subkind": "overall", "pool": "set", "name": "感电套装",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "感电套装：[shock] 标签达到 2 后激活，感电连锁目标 +2，导电范围 +50%",
+      "params": { "requiredTag": "shock", "requiredCount": 2 }
+    },
+    {
+      "id": "set_projectile", "kind": "overall", "subkind": "overall", "pool": "set", "name": "弹幕套装",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "弹幕套装：[projectile] 标签达到 3 后激活，投射物数量 +1，弹速 +30%",
+      "params": { "requiredTag": "projectile", "requiredCount": 3 }
+    },
+    {
+      "id": "set_familiar", "kind": "overall", "subkind": "overall", "pool": "set", "name": "跟班套装",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班套装：[familiar] 标签达到 5 后激活，主跟班数量 +1，召唤物属性继承系数 +25%（上限 100%）",
+      "params": { "requiredTag": "familiar", "requiredCount": 5 }
+    },
+    {
+      "id": "set_familiar_swarm", "kind": "overall", "subkind": "overall", "pool": "set", "name": "蜂群套装",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "蜂群套装：[familiar] 与 [spawn] 标签均达到 4 后激活，主跟班生成时额外生成 1 个微型体，触发类生成间隔 -30%",
+      "params": { "requiredTag": "familiar", "requiredCount": 4, "requiredTag2": "spawn", "requiredCount2": 4 }
+    },
+    {
+      "id": "set_element", "kind": "overall", "subkind": "overall", "pool": "set", "name": "元素套装",
+      "rarity": 3, "weight": 0.3, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素套装：[element] 标签达到 3 后激活，元素链上限 +2（到 7），元素伤害 +25%",
+      "params": { "requiredTag": "element", "requiredCount": 3 }
+    },
+    {
+      "id": "set_defense", "kind": "overall", "subkind": "overall", "pool": "set", "name": "防御套装",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "防御套装：[defense] 标签达到 2 后激活，减伤 +15%，护盾上限 +30",
+      "params": { "requiredTag": "defense", "requiredCount": 2 }
+    },
+    {
+      "id": "set_active", "kind": "overall", "subkind": "overall", "pool": "set", "name": "主动套装",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "主动套装：[active] 标签达到 3 后激活，主动道具充能 -1 房间（最少 1）",
+      "params": { "requiredTag": "active", "requiredCount": 3 }
     }
   ]
 }

@@ -35,6 +35,10 @@ namespace AiRougue.Runtime.Combat.Player
             }
 
             float range = character.BaseStats.Range > 0f ? character.BaseStats.Range : 2f;
+            if (bridge.BuffEngine != null)
+            {
+                range = Mathf.Max(1.2f, bridge.BuffEngine.Stats.GetFinal(AiRougue.Core.Stats.StatType.Range));
+            }
             Vector3 aim = NormalizeDirection(context.AimDirection);
             Vector3 origin = context.Origin;
             CombatTeam targetTeam = attacker.Team == CombatTeam.Player

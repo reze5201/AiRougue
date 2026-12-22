@@ -38,6 +38,11 @@ namespace AiRougue.Core.Buff.Element
         public bool ChainReverse { get; set; }
         public bool StackShare { get; set; }
         public bool TagFusion { get; set; }
+        public bool ResMeltActive { get; set; }
+        public bool ResBurnActive { get; set; }
+        public bool ResShockActive { get; set; }
+        public bool SetPoisonActive { get; set; }
+        public bool SetShockActive { get; set; }
         public float DurationMultiplier { get; set; }
 
         public ElementChainEngine()
@@ -147,6 +152,11 @@ namespace AiRougue.Core.Buff.Element
                 || ContainsElement(ElementType.Bleed);
         }
 
+        public ElementType? GetTailElement()
+        {
+            return chain.Count > 0 ? (ElementType?)chain[chain.Count - 1] : null;
+        }
+
         public HashSet<string> GetChainElementTags()
         {
             HashSet<string> tags = new HashSet<string>(StringComparer.Ordinal);
@@ -247,19 +257,43 @@ namespace AiRougue.Core.Buff.Element
                     terminalRadMult = orderedTerminal.RadiusMultiplier;
                 }
 
-                // 配对修饰器加成（§9.5）
+                // 配对修饰器加成（§9.5）+ 双生共鸣加成（§8.7）
                 float pairedDmgMult = 1.0f;
                 float pairedRadMult = 1.0f;
                 if (!string.IsNullOrEmpty(reaction.PairedModifierId) && ownedModifierIds.Contains(reaction.PairedModifierId))
                 {
                     if (reaction.PairedModifierId == "melt_mod")
                     {
-                        pairedDmgMult = 2.0f;
+                        pairedDmgMult *= 2.0f;
                     }
                     else if (reaction.PairedModifierId == "explosive_mod" || reaction.PairedModifierId == "conduct_mod")
                     {
-                        pairedRadMult = 1.5f;
+                        pairedRadMult *= 1.5f;
                     }
+                }
+
+                if (ResMeltActive && reaction.Id == "melt")
+                {
+                    pairedDmgMult *= 1.30f;
+                }
+                else if (ResBurnActive && reaction.Id == "explosive")
+                {
+                    pairedDmgMult *= 1.30f;
+                }
+                else if (ResShockActive && reaction.Id == "conduct")
+                {
+                    pairedDmgMult *= 1.40f;
+                }
+
+                // 套装范围加成（§11.1：set_poison 毒爆范围 +50%，set_shock 导电范围 +50%）
+                if (SetPoisonActive && (reaction.Id == "poison_mark" || reaction.Id == "explosive"))
+                {
+                    pairedRadMult *= 1.50f;
+                }
+
+                if (SetShockActive && reaction.Id == "conduct")
+                {
+                    pairedRadMult *= 1.50f;
                 }
 
                 float mult = reaction.BaseMultiplier * (1.0f + bonus) * strength * terminalDmgMult * pairedDmgMult;

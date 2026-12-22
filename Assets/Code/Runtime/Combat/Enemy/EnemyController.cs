@@ -170,7 +170,17 @@ namespace AiRougue.Runtime.Combat.Enemy
 
             if (distance > attackRange)
             {
-                float step = Mathf.Min(moveSpeed * deltaTime, distance - attackRange);
+                float speedMult = 1f;
+                if (bridge != null && bridge.BuffEngine != null)
+                {
+                    speedMult *= bridge.BuffEngine.EnemySpeedMultiplier;
+                    if (bridge.BuffEngine.HasActorStatus(actorId, AiRougue.Core.Buff.Element.StatusType.Slow))
+                    {
+                        speedMult *= 0.75f; // 冰减速 -25%
+                    }
+                }
+
+                float step = Mathf.Min(moveSpeed * speedMult * deltaTime, distance - attackRange);
                 if (step > 0f)
                 {
                     transform.position += direction * step;

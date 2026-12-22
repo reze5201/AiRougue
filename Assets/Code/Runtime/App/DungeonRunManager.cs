@@ -1,16 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using AiRougue.Core.Buff.Element;
 using AiRougue.Core.Buff.Engine;
 using AiRougue.Core.Buff.Pool;
+using AiRougue.Core.Buff.Synergy;
 using AiRougue.Core.Data;
 using AiRougue.Core.Dungeon;
+using AiRougue.Core.Meta;
 using AiRougue.Core.Run;
+using AiRougue.Core.Stats;
 using AiRougue.Runtime.Assets;
 using AiRougue.Runtime.CameraRig;
 using AiRougue.Runtime.Combat.Bridge;
 using AiRougue.Runtime.Combat.Enemy;
+using AiRougue.Runtime.Combat.Familiar;
 using AiRougue.Runtime.Combat.Player;
 using AiRougue.Runtime.Combat.Projectile;
 using AiRougue.Runtime.Dungeon;
@@ -39,8 +44,10 @@ namespace AiRougue.Runtime.App
 
         private GameConfigDatabase configDb;
         private RunSession session;
+        private readonly MetaProgressionService metaService = new MetaProgressionService();
         private readonly FloorRuntimeBuilder floorBuilder = new FloorRuntimeBuilder();
         private readonly List<DungeonRoomController> roomControllers = new List<DungeonRoomController>(16);
+        private FamiliarManager familiarManager;
 
         private GameObject currentFloorRoot;
         private DungeonRoomController currentRoomController;
@@ -52,9 +59,13 @@ namespace AiRougue.Runtime.App
         private string toastMessage;
         private float toastTimer;
         private string loadError;
+        private int lastEarnedSoulShards;
 
         public GameConfigDatabase ConfigDb { get { return configDb; } }
         public RunSession Session { get { return session; } }
+        public MetaProgressionService MetaService { get { return metaService; } }
+        public FamiliarManager FamiliarManager { get { return familiarManager; } }
+        public int LastEarnedSoulShards { get { return lastEarnedSoulShards; } }
         public PlayerController Player { get { return player; } }
         public DungeonRoomController CurrentRoomController { get { return currentRoomController; } }
         public RoomNode CurrentRoom { get { return currentRoomController != null ? currentRoomController.RoomNode : null; } }
@@ -71,7 +82,9 @@ namespace AiRougue.Runtime.App
         private void Awake()
         {
             ResolveReferences();
+            EnsureFamiliarManager();
             LoadConfig();
+            LoadMetaData();
         }
 
         private void OnEnable()
@@ -80,6 +93,9 @@ namespace AiRougue.Runtime.App
             {
                 combatBridge.OnActorKilled += HandleAnyActorKilled;
                 combatBridge.OnAoeExplosionVisual += SpawnExplosionVisual;
+                combatBridge.OnGrantPlayerInvulnerability += HandleGrantInvulnerability;
+                combatBridge.OnTeleportRandomRoomRequested += HandleTeleportRandomRoom;
+                combatBridge.OnRerollDrawRequested += HandleRerollDrawRequested;
             }
         }
 
@@ -90,6 +106,9 @@ namespace AiRougue.Runtime.App
             {
                 combatBridge.OnActorKilled -= HandleAnyActorKilled;
                 combatBridge.OnAoeExplosionVisual -= SpawnExplosionVisual;
+                combatBridge.OnGrantPlayerInvulnerability -= HandleGrantInvulnerability;
+                combatBridge.OnTeleportRandomRoomRequested -= HandleTeleportRandomRoom;
+                combatBridge.OnRerollDrawRequested -= HandleRerollDrawRequested;
             }
         }
 
@@ -109,9 +128,27 @@ namespace AiRougue.Runtime.App
             if (player != null && !player.IsAlive)
             {
                 session.MarkDefeat();
+                SettleMetaRewards(false);
                 CloseAllModals();
                 RefreshTimeScale();
                 return;
+            }
+
+            // Q / F / Space 触发主动道具槽位 0 / 1 / 2
+            if (!IsPausedForUi && player != null && combatBridge != null)
+            {
+                if (Input.GetKeyDown(KeyCode.Q))
+                {
+                    TryUseActiveSlot(0);
+                }
+                else if (Input.GetKeyDown(KeyCode.F))
+                {
+                    TryUseActiveSlot(1);
+                }
+                else if (Input.GetKeyDown(KeyCode.Space))
+                {
+                    TryUseActiveSlot(2);
+                }
             }
 
             // Tab 开关 Buff 组合改绑面板
@@ -158,16 +195,22 @@ namespace AiRougue.Runtime.App
             }
 
             ResolveReferences();
+            EnsureFamiliarManager();
             CloseAllModals();
+            lastEarnedSoulShards = 0;
+
+            if (familiarManager != null)
+            {
+                familiarManager.ClearAll();
+            }
 
             session = new RunSession(configDb);
             int seed = Environment.TickCount;
-            session.StartRun(characterId, seed, combatBridge, 50);
+            session.StartRun(characterId, seed, combatBridge, 50, metaService);
 
-            if (combatBridge != null)
-            {
-                combatBridge.SetBuffEngine(session.BuffEngine);
-            }
+            session.BuffEngine.OnResonanceActivated += HandleResonanceBanner;
+            session.BuffEngine.OnSynergyActivated += HandleSynergyBanner;
+            session.BuffEngine.OnPermanentFamiliarGained += HandlePermanentFamiliarGained;
 
             if (player != null)
             {
@@ -176,11 +219,54 @@ namespace AiRougue.Runtime.App
                 player.SyncMaxHpFromStats(true);
             }
 
+            if (familiarManager != null)
+            {
+                familiarManager.Initialize(combatBridge, projectilePool, player, assetCatalog);
+            }
+
+            if (combatBridge != null)
+            {
+                combatBridge.SetRuntimeExecutors(projectilePool, familiarManager);
+                combatBridge.SetBuffEngine(session.BuffEngine);
+            }
+
             RebuildFloorScene();
             RefreshTimeScale();
 
             // 开局立刻给一次初始部件池三选一（方案.txt §8.6）
             OpenStandardBuffDraw("初始启程奖励");
+        }
+
+        public bool TryUseActiveSlot(int slotIndex)
+        {
+            if (combatBridge == null || player == null)
+            {
+                return false;
+            }
+
+            bool ok = combatBridge.ExecuteActiveSlot(slotIndex, player.Position);
+            if (!ok)
+            {
+                ShowToast("该主动道具未就绪或槽位为空", 1.2f);
+            }
+
+            return ok;
+        }
+
+        public bool TryPurchaseMetaUpgrade(string upgradeId)
+        {
+            bool ok = metaService.TryPurchaseUpgrade(upgradeId);
+            if (ok)
+            {
+                SaveMetaData();
+                ShowToast("局外强化升级成功！", 1.5f);
+            }
+            else
+            {
+                ShowToast("灵魂碎片不足或已满级", 1.5f);
+            }
+
+            return ok;
         }
 
         public void RestartToCharacterSelect()
@@ -366,6 +452,7 @@ namespace AiRougue.Runtime.App
             if (!hasNext)
             {
                 // 已通关第 6 层 -> Victory
+                SettleMetaRewards(true);
                 CloseAllModals();
                 RefreshTimeScale();
                 return;
@@ -398,6 +485,8 @@ namespace AiRougue.Runtime.App
                 DungeonRoomController ctrl = roomControllers[i];
                 ctrl.OnPlayerEnteredRoom += HandleEnteredRoom;
                 ctrl.OnRoomCleared += HandleRoomCleared;
+                ctrl.OnChestInteracted += HandleChestInteracted;
+                ctrl.OnPotionInteracted += HandlePotionInteracted;
                 ctrl.OnBuffAltarInteracted += HandleBuffAltarInteracted;
                 ctrl.OnShopInteracted += HandleShopInteracted;
                 ctrl.OnPortalInteracted += HandlePortalInteracted;
@@ -433,6 +522,8 @@ namespace AiRougue.Runtime.App
                 {
                     ctrl.OnPlayerEnteredRoom -= HandleEnteredRoom;
                     ctrl.OnRoomCleared -= HandleRoomCleared;
+                    ctrl.OnChestInteracted -= HandleChestInteracted;
+                    ctrl.OnPotionInteracted -= HandlePotionInteracted;
                     ctrl.OnBuffAltarInteracted -= HandleBuffAltarInteracted;
                     ctrl.OnShopInteracted -= HandleShopInteracted;
                     ctrl.OnPortalInteracted -= HandlePortalInteracted;
@@ -480,20 +571,181 @@ namespace AiRougue.Runtime.App
                 return;
             }
 
+            // 清房为主动道具充能
+            if (session.BuffEngine != null)
+            {
+                session.BuffEngine.ChargeActivesOnRoomCleared();
+            }
+
             if (ctrl.RoomNode.Type == RoomType.Boss)
             {
                 int bonus = 60 + session.CurrentFloorIndex * 20;
                 session.AddGold(bonus);
-                ShowToast("Boss 已击败！获得 " + bonus + " 金币，传送门已开启");
-                OpenStandardBuffDraw("Boss 战利品");
+                ShowToast("Boss 已击败！掉落 Boss 宝箱、随机药剂与下一层传送门（+" + bonus + " 金币）", 3.2f);
             }
             else if (ctrl.RoomNode.Type == RoomType.Combat)
             {
                 int bonus = 15 + session.CurrentFloorIndex * 5;
                 session.AddGold(bonus);
-                ShowToast("房间已清空！获得 " + bonus + " 金币");
-                OpenStandardBuffDraw("战斗清房奖励");
+                ShowToast("房间已清空！中央生成了宝箱（+" + bonus + " 金币）", 2.6f);
             }
+        }
+
+        private void HandleChestInteracted(DungeonRoomController ctrl, bool isBossChest)
+        {
+            OpenStandardBuffDraw(isBossChest ? "Boss 宝箱奖励" : "战斗宝箱奖励");
+        }
+
+        private void HandlePotionInteracted(DungeonRoomController ctrl, BossPotionDrop potion)
+        {
+            if (potion == null || session == null || session.BuffEngine == null || player == null)
+            {
+                return;
+            }
+
+            switch (potion.Kind)
+            {
+                case BossPotionKind.Heal:
+                    player.Heal(player.MaxHp * 0.45f);
+                    break;
+                case BossPotionKind.AttackUp:
+                    session.BuffEngine.Stats.AddMultiplicative(StatType.AttackDamage, 0.12f);
+                    break;
+                case BossPotionKind.DefenseUp:
+                    session.BuffEngine.Stats.AddAdditive(StatType.DamageReduction, 0.06f);
+                    player.AddShield(20f);
+                    break;
+                case BossPotionKind.MaxHpUp:
+                    session.BuffEngine.Stats.AddAdditive(StatType.MaxHp, 25f);
+                    player.SyncMaxHpFromStats(false);
+                    break;
+            }
+
+            ShowToast("已使用 " + potion.DisplayName + "：" + potion.Description, 2.6f);
+        }
+
+        private void HandleResonanceBanner(ResonanceDef res)
+        {
+            if (res != null)
+            {
+                ShowToast("★ 双生共鸣激活：" + res.Name + " — " + res.Description, 3.6f);
+            }
+        }
+
+        private void HandleSynergyBanner(SynergyDef syn)
+        {
+            if (syn != null)
+            {
+                ShowToast("✦ 以撒协同触发：" + syn.Name + " — " + syn.Description, 3.6f);
+            }
+        }
+
+        private void HandlePermanentFamiliarGained()
+        {
+            if (familiarManager != null && player != null)
+            {
+                familiarManager.SpawnFamiliar(player.Position + Vector3.right * 1.2f, false, 0f);
+            }
+        }
+
+        private void HandleGrantInvulnerability(float duration)
+        {
+            if (player != null)
+            {
+                player.GrantInvulnerability(duration);
+                ShowToast("获得 " + Mathf.RoundToInt(duration) + " 秒无敌护盾！", 2.0f);
+            }
+        }
+
+        private void HandleTeleportRandomRoom()
+        {
+            if (roomControllers.Count == 0 || player == null)
+            {
+                return;
+            }
+
+            DungeonRoomController target = roomControllers[UnityEngine.Random.Range(0, roomControllers.Count)];
+            if (target == null) return;
+
+            CharacterController cc = player.GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            player.transform.position = target.RoomCenter;
+            if (cc != null) cc.enabled = true;
+            ShowToast("传送至房间 #" + target.RoomNode.RoomId, 2.0f);
+        }
+
+        private void HandleRerollDrawRequested()
+        {
+            OpenStandardBuffDraw("重抽三选一");
+        }
+
+        private void EnsureFamiliarManager()
+        {
+            if (familiarManager == null)
+            {
+                familiarManager = GetComponent<FamiliarManager>();
+                if (familiarManager == null)
+                {
+                    familiarManager = gameObject.AddComponent<FamiliarManager>();
+                }
+            }
+        }
+
+        private string GetMetaSavePath()
+        {
+            return Path.Combine(Application.persistentDataPath, "meta_save.json");
+        }
+
+        private void LoadMetaData()
+        {
+            string upgradesPath = Path.Combine(Application.streamingAssetsPath, "Config", "meta_upgrades.json");
+            if (File.Exists(upgradesPath))
+            {
+                try
+                {
+                    metaService.LoadUpgradeDefsFromJson(File.ReadAllText(upgradesPath, Encoding.UTF8));
+                }
+                catch
+                {
+                    metaService.LoadBuiltInDefaults();
+                }
+            }
+            else
+            {
+                metaService.LoadBuiltInDefaults();
+            }
+
+            string savePath = GetMetaSavePath();
+            if (File.Exists(savePath))
+            {
+                try
+                {
+                    metaService.LoadSaveFromJson(File.ReadAllText(savePath, Encoding.UTF8));
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("局外存档读取失败，将使用空档: " + ex.Message);
+                }
+            }
+        }
+
+        private void SaveMetaData()
+        {
+            try
+            {
+                File.WriteAllText(GetMetaSavePath(), metaService.SerializeSaveToJson(), Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("局外存档保存失败: " + ex.Message);
+            }
+        }
+
+        private void SettleMetaRewards(bool victory)
+        {
+            if (session == null) return;
+            lastEarnedSoulShards = metaService.RecordRunCompleted(session.CurrentFloorIndex, session.TotalKills, victory);
+            SaveMetaData();
         }
 
         private void HandleBuffAltarInteracted(DungeonRoomController ctrl)

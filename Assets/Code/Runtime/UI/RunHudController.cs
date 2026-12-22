@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using AiRougue.Core.Buff.Active;
 using AiRougue.Core.Buff.Assembly;
 using AiRougue.Core.Buff.Element;
 using AiRougue.Core.Buff.Engine;
+using AiRougue.Core.Buff.Synergy;
 using AiRougue.Core.Data;
 using AiRougue.Core.Dungeon;
+using AiRougue.Core.Meta;
 using AiRougue.Core.Run;
 using AiRougue.Core.Stats;
 using AiRougue.Runtime.App;
 using AiRougue.Runtime.Combat.Enemy;
+using AiRougue.Runtime.Combat.Familiar;
 using AiRougue.Runtime.Combat.Player;
 using UnityEngine;
 
@@ -77,6 +81,7 @@ namespace AiRougue.Runtime.UI
         private GUIStyle miniMapTitleStyle;
         private GUIStyle miniMapRoomStyle;
         private GUIStyle miniMapHintStyle;
+        private GUIStyle compactInfoStyle;
         private GUIStyle[] rarityCardStyles;
         private bool stylesReady;
 
@@ -300,6 +305,13 @@ namespace AiRougue.Runtime.UI
             miniMapHintStyle = new GUIStyle(smallStyle);
             miniMapHintStyle.alignment = TextAnchor.MiddleCenter;
 
+            compactInfoStyle = new GUIStyle(smallStyle);
+            compactInfoStyle.fontSize = 11;
+            compactInfoStyle.wordWrap = false;
+            compactInfoStyle.clipping = TextClipping.Clip;
+            compactInfoStyle.alignment = TextAnchor.MiddleLeft;
+            compactInfoStyle.normal.textColor = new Color(0.80f, 0.90f, 1f, 1f);
+
             rarityCardStyles = new GUIStyle[5];
             for (int r = 1; r <= 4; r++)
             {
@@ -357,6 +369,7 @@ namespace AiRougue.Runtime.UI
             }
 
             DrawPlayingHud(session);
+            DrawP4StatusPanel(session);
             if (runManager.IsMinimapVisible)
             {
                 DrawMinimap(session);
@@ -419,11 +432,12 @@ namespace AiRougue.Runtime.UI
             IReadOnlyList<CharacterDef> characters = configDb != null ? configDb.CharacterList : null;
 
             float panelWidth = Mathf.Min(1020f, Screen.width - 40f);
-            float panelHeight = Mathf.Min(520f, Screen.height - 40f);
+            float panelHeight = Mathf.Min(640f, Screen.height - 32f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f, (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             DrawPanel(panel, PanelBackgroundColor);
 
             string chosenCharacterId = null;
+            string pendingUpgradeId = null;
             GUILayout.BeginArea(new Rect(panel.x + 20f, panel.y + 18f, panel.width - 40f, panel.height - 36f));
             GUILayout.Label("AI 肉鸽 · 选择开局职业", titleStyle);
             GUILayout.Space(4f);
@@ -481,12 +495,67 @@ namespace AiRougue.Runtime.UI
                 }
                 GUILayout.EndHorizontal();
             }
+
+            GUILayout.Space(10f);
+            DrawMetaProgressionSection(panel.width - 40f, ref pendingUpgradeId);
             GUILayout.EndArea();
 
             if (!string.IsNullOrEmpty(chosenCharacterId))
             {
                 runManager.StartNewRun(chosenCharacterId);
             }
+            else if (!string.IsNullOrEmpty(pendingUpgradeId))
+            {
+                runManager.TryPurchaseMetaUpgrade(pendingUpgradeId);
+            }
+        }
+
+        private void DrawMetaProgressionSection(float contentWidth, ref string pendingUpgradeId)
+        {
+            MetaProgressionService meta = runManager.MetaService;
+            int shards = meta != null && meta.SaveData != null ? meta.SaveData.SoulShards : 0;
+            GUILayout.Label(string.Format("局外成长（灵魂碎片: {0}）", shards), sectionHeaderStyle);
+            GUILayout.Label("永久属性强化跨局保留，点击升级消耗灵魂碎片。", smallStyle);
+            GUILayout.Space(4f);
+
+            if (meta == null || meta.UpgradeDefs == null || meta.UpgradeDefs.Count == 0)
+            {
+                GUILayout.Label("暂无可用的局外强化配置", smallStyle);
+                return;
+            }
+
+            int count = meta.UpgradeDefs.Count;
+            float spacing = 6f;
+            float columnWidth = Mathf.Max(110f, (contentWidth - spacing * (count - 1)) / Mathf.Max(1, count));
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < count; i++)
+            {
+                MetaUpgradeDef def = meta.UpgradeDefs[i];
+                if (def == null)
+                {
+                    continue;
+                }
+
+                int level = meta.SaveData.GetLevel(def.Id);
+                bool maxed = level >= def.MaxLevel;
+                int cost = maxed ? 0 : meta.GetUpgradeCost(def.Id);
+
+                GUILayout.BeginVertical(boxStyle, GUILayout.Width(columnWidth));
+                GUILayout.Label(string.IsNullOrEmpty(def.Name) ? def.Id : def.Name, selectedLabelStyle);
+                GUILayout.Label(def.Description, smallStyle);
+                GUILayout.Label(string.Format("等级 {0}/{1}", level, def.MaxLevel), labelStyle);
+                GUILayout.Label(maxed ? "已满级" : string.Format("费用: {0} 碎片", cost), smallStyle);
+                GUILayout.FlexibleSpace();
+                bool previousEnabled = GUI.enabled;
+                GUI.enabled = !maxed;
+                if (GUILayout.Button(maxed ? "已满级" : "升级", buttonStyle, GUILayout.Height(26f)))
+                {
+                    pendingUpgradeId = def.Id;
+                }
+                GUI.enabled = previousEnabled;
+                GUILayout.EndVertical();
+            }
+            GUILayout.EndHorizontal();
         }
 
         // ==================== 3. 局内主 HUD ====================
@@ -630,6 +699,147 @@ namespace AiRougue.Runtime.UI
             Rect panel = new Rect((Screen.width - promptWidth) * 0.5f, Screen.height - 92f, promptWidth, 46f);
             DrawPanel(panel, InteractBackgroundColor);
             GUI.Label(new Rect(panel.x + 12f, panel.y + 4f, panel.width - 24f, panel.height - 8f), prompt, centerStyle);
+        }
+
+        private void DrawP4StatusPanel(RunSession session)
+        {
+            if (session == null)
+            {
+                return;
+            }
+
+            BuffEngine engine = session.BuffEngine;
+            ActiveItemManager activeItems = engine != null ? engine.ActiveItems : null;
+            int maxSlots = activeItems != null ? activeItems.MaxSlots : 0;
+            FamiliarManager familiarManager = runManager.FamiliarManager;
+            bool showFamiliar = familiarManager != null && (familiarManager.MainCount > 0 || familiarManager.MicroCount > 0);
+            int resonanceCount = engine != null && engine.Synergies != null ? engine.Synergies.ActiveResonances.Count : 0;
+            int synergyCount = engine != null && engine.Synergies != null ? engine.Synergies.ActiveSynergies.Count : 0;
+            if (maxSlots <= 0 && !showFamiliar && resonanceCount <= 0 && synergyCount <= 0)
+            {
+                return;
+            }
+
+            float panelX = HudMargin;
+            float panelY = HudMargin + 196f + 8f;
+            float panelWidth = Mathf.Min(392f, Screen.width - 24f);
+            float panelHeight = 8f + 20f;
+            if (maxSlots > 0)
+            {
+                panelHeight += maxSlots * 25f + 4f;
+            }
+            if (showFamiliar)
+            {
+                panelHeight += 20f;
+            }
+            if (resonanceCount > 0)
+            {
+                panelHeight += 20f + resonanceCount * 20f;
+            }
+            if (synergyCount > 0)
+            {
+                panelHeight += 20f + synergyCount * 20f;
+            }
+            panelHeight += 8f;
+
+            Rect panel = new Rect(panelX, panelY, panelWidth, panelHeight);
+            if (panel.yMax > Screen.height - 8f)
+            {
+                panel.height = Mathf.Max(80f, Screen.height - 8f - panel.y);
+            }
+            DrawPanel(panel, HudBackgroundColor);
+
+            float x = panel.x + 10f;
+            float y = panel.y + 6f;
+            float w = panel.width - 20f;
+
+            if (maxSlots > 0)
+            {
+                GUI.Label(new Rect(x, y, w, 18f), "主动道具", miniMapTitleStyle);
+                y += 20f;
+
+                string[] keyLabels = new string[] { "Q", "F", "Space" };
+                bool setActive = engine != null && engine.IsSetActive("set_active");
+                bool previousEnabled = GUI.enabled;
+                int pendingSlot = -1;
+                for (int i = 0; i < maxSlots; i++)
+                {
+                    ActiveSlot slot = i < activeItems.Slots.Count ? activeItems.Slots[i] : null;
+                    string keyLabel = i < keyLabels.Length ? keyLabels[i] : (i + 1).ToString();
+                    string slotText;
+                    bool canUse = false;
+                    if (slot == null || slot.Def == null)
+                    {
+                        slotText = string.Format("[{0}] 空槽位", keyLabel);
+                    }
+                    else
+                    {
+                        int maxCharge = slot.GetEffectiveMaxCharge(setActive);
+                        bool ready = slot.IsReady(setActive);
+                        string chargeText = ready ? "就绪" : string.Format("{0}/{1}", slot.CurrentCharge, maxCharge);
+                        slotText = string.Format("[{0}] {1}  {2}", keyLabel, slot.Def.Name, chargeText);
+                        canUse = ready && !runManager.IsPausedForUi;
+                    }
+
+                    GUI.enabled = previousEnabled && canUse;
+                    if (GUI.Button(new Rect(x, y, w, 23f), slotText, smallButtonStyle))
+                    {
+                        pendingSlot = i;
+                    }
+                    GUI.enabled = previousEnabled;
+                    y += 25f;
+                }
+
+                if (pendingSlot >= 0)
+                {
+                    runManager.TryUseActiveSlot(pendingSlot);
+                }
+            }
+
+            if (showFamiliar)
+            {
+                GUI.Label(new Rect(x, y, w, 18f),
+                    string.Format("跟班: 主 {0} / 微型 {1}", familiarManager.MainCount, familiarManager.MicroCount), smallStyle);
+                y += 20f;
+            }
+
+            if (resonanceCount > 0 && engine != null && engine.Synergies != null)
+            {
+                GUI.Label(new Rect(x, y, w, 18f), "已激活双生共鸣", miniMapTitleStyle);
+                y += 20f;
+                IReadOnlyList<ResonanceDef> resonances = engine.Synergies.ActiveResonances;
+                for (int i = 0; i < resonances.Count; i++)
+                {
+                    ResonanceDef res = resonances[i];
+                    if (res == null)
+                    {
+                        continue;
+                    }
+
+                    string line = string.Format("★ {0}：{1}", res.Name, res.Description);
+                    GUI.Label(new Rect(x, y, w, 18f), new GUIContent(line, line), compactInfoStyle);
+                    y += 20f;
+                }
+            }
+
+            if (synergyCount > 0 && engine != null && engine.Synergies != null)
+            {
+                GUI.Label(new Rect(x, y, w, 18f), "已激活以撒协同", miniMapTitleStyle);
+                y += 20f;
+                IReadOnlyList<SynergyDef> synergies = engine.Synergies.ActiveSynergies;
+                for (int i = 0; i < synergies.Count; i++)
+                {
+                    SynergyDef syn = synergies[i];
+                    if (syn == null)
+                    {
+                        continue;
+                    }
+
+                    string line = string.Format("✦ {0}：{1}", syn.Name, syn.Description);
+                    GUI.Label(new Rect(x, y, w, 18f), new GUIContent(line, line), compactInfoStyle);
+                    y += 20f;
+                }
+            }
         }
 
         // ==================== 4. 元气骑士式小地图 ====================
@@ -1446,6 +1656,8 @@ namespace AiRougue.Runtime.UI
             GUILayout.Label(string.Format("最终金币: {0}", session.Gold), centerStyle);
             GUILayout.Space(6f);
             GUILayout.Label(string.Format("已拼装组合数: {0}", comboCount), centerStyle);
+            GUILayout.Space(6f);
+            GUILayout.Label(string.Format("本局获得灵魂碎片: +{0}", runManager.LastEarnedSoulShards), centerStyle);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("再来一局", buttonStyle, GUILayout.Height(44f)))
             {
