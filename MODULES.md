@@ -11,7 +11,7 @@
 - **构建 / 验证命令**：
   - 已有 `.csproj` 语法检查：`dotnet build AiRougue.sln`（注意：新增 `.cs` 后需先切回 Unity 编辑器刷新项目文件）
   - 运行与测试：在 Unity 编辑器内执行 Play / Test Runner（EditMode & PlayMode）
-- **Git 仓库**：尚未初始化（根目录已配好 `.gitignore`，开工前建议执行 `git init` 便于审 diff 与回滚）
+- **Git 仓库**：已初始化（根目录已配置 `.gitignore`）
 
 ## 现有关键文件与目录
 
@@ -22,21 +22,26 @@
 | `MODULES.md` | 本文件：项目现状、模块索引与高频约定 |
 | `.gitignore` | Unity 标准 Git 忽略配置 |
 | `Assets/Docs/方案.txt` | 部件化 Buff 系统可执行规格 v3.0（140 件：触发器/效果/修饰器/整体池/元素链/套装/双生共鸣/两两协同） |
-| `Assets/Code/` | 游戏业务脚本根目录（目前为空） |
+| `Assets/Code/` | 游戏业务脚本根目录（4 个 `.asmdef`：`Core` / `Runtime` / `Editor` / `Tests.EditMode`） |
+| `Assets/StreamingAssets/Config/` | JSON 静态配置目录（`characters.json` / `items.json` / `floors.json`） |
 | `Assets/Scenes/` | Unity 场景目录 |
 
 ## 业务模块清单
 
 > 架构分层：**数据层（JSON） → 纯 C# 核心逻辑层（`AiRougue.Core`） → 轻量资源映射层（`Runtime/Assets`） → Unity 表现/交互层（`AiRougue.Runtime`）**。
-> 暂无已实现代码模块，以下为已定稿的目标目录与职责规划（随各阶段落地逐步更新）：
 
 | 模块 | 路径 | 职责 | 关键入口 / 对外接口 | 依赖 | 测试 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 配置数据 | `Assets/StreamingAssets/Config/` | 全量静态数值与规则 JSON（140 Buff含稀有度、3职业、怪物、层数、商店、局外成长） | `*.json` | 无 | `Tests/EditMode` 校验加载 |
-| 核心逻辑层 | `Assets/Code/Core/` (`AiRougue.Core`) | 零 Unity 依赖纯 C#：属性公式、Buff引擎（事件/ICD/拼装/分池/元素链/协同/预兆）、商店重铸、元气骑士拓扑生成、局内/局外状态 | `BuffEngine`, `ShopReforgeService`, `DungeonGenerator`, `RunSession` | 无 | `Assets/Code/Tests/EditMode/` |
-| 资源映射层 | `Assets/Code/Runtime/Assets/` | ID → Sprite/Prefab/VFX/Audio 轻量映射表（缺省自动回退灰盒占位） | `AssetCatalog` | `Core` | 编辑器校验 |
-| 战斗与地牢表现 | `Assets/Code/Runtime/Combat/`, `Dungeon/`, `Camera/` | 3D XZ 地形与物理、2D 纸片人 Billboard 表现、CombatBridge（事件进/指令出）、房间拼接与锁门刷怪 | `CombatBridge`, `RoomController`, `SpriteBillboard` | `Core`, `Assets` | PlayMode / 编辑器手测 |
-| UI 与流程 | `Assets/Code/Runtime/App/`, `UI/` | 启动引导、存档 IO、选角、局外养成、HUD、三选一、组合拖拽改绑、商店与重铸、小地图 | `GameBootstrap`, `UIManager` | `Core`, `Runtime` | 编辑器手测 |
+| 配置数据 | `Assets/StreamingAssets/Config/` | 静态数值与规则 JSON（3 职业、P2 MVP 76 条 Buff/部件配置、1–6 层配置） | `characters.json`, `items.json`, `floors.json` | 无 | `ConfigLoaderTests` |
+| 核心数据层 | `Assets/Code/Core/Data/` (`AiRougue.Core`) | 零 Unity 依赖纯 C#：递归下降 `SimpleJson`、`JsonReader`、`RarityUtil`、DTO、只读库与加载校验 | `SimpleJson.Parse()`, `ConfigLoader.LoadFromDirectory()`, `GameConfigDatabase` | 无 | `ConfigLoaderTests` |
+| 核心战斗契约 | `Assets/Code/Core/Combat/` (`AiRougue.Core`) | 零 Unity 依赖事件/指令协议：10 种 `GameEventKind`、`CombatCommand`、`ICombatEventSink`、`Vec3` | `GameEvent`, `CombatCommand`, `ICombatEventSink` | 无 | `CombatP1Tests` |
+| 属性与继承层 | `Assets/Code/Core/Stats/` (`AiRougue.Core`) | 方案 §1.4–1.5 属性公式（加/乘区、全硬上限、召唤物 14 项继承、`cost_exempt`、`stat_convert`） | `StatSheet`, `StatType` | `Core/Data` | `BuffCoreP2Tests` |
+| 部件化 Buff 引擎 | `Assets/Code/Core/Buff/` (`AiRougue.Core`) | 方案 v3.0 核心引擎：28 元素反应+15 顺序终态、隐式 `T_hit_0`/自动迁移/拖拽改绑、9 分池+前置解锁+商店高阶重铸、13 效果注册表、事件上下文/链深/ICD/回响/预兆保底 | `BuffEngine`, `PartAssembly`, `ElementChainEngine`, `PoolDrawer`, `EffectHandlerRegistry` | `Core/Data`, `Combat`, `Stats` | `BuffCoreP2Tests` |
+| 资源映射层 | `Assets/Code/Runtime/Assets/` (`AiRougue.Runtime`) | ID → Sprite/Prefab/Audio 轻量 `ScriptableObject` 映射表，缺失自动回退确定性 2D 占位图 | `AssetCatalog`, `PlaceholderVisualFactory` | `Core` | `AssetCatalogTests` |
+| 2.5D 相机与表现 | `Assets/Code/Runtime/Camera/`, `Combat/Visual/` | 固定倾角俯视角平滑跟随相机（含前探/震屏）与 2D 纸片人 Billboard（翻转/闪白/脚底阴影） | `TopDownCameraFollow`, `SpriteBillboard` | 无 | 编辑器手测 |
+| 战斗桥接与实体 | `Assets/Code/Runtime/Combat/Bridge/`, `Player/`, `Projectile/`, `Enemy/` | 重入安全 `CombatBridge`、对象池投射物、3 职业注册表普攻、玩家控制、占位近/远程敌人 | `CombatBridge`, `PlayerController`, `AttackBehaviorRegistry`, `ProjectilePool`, `EnemyController` | `Core`, `Assets` | `CombatP1Tests` |
+| 地牢与启动器 | `Assets/Code/Runtime/Dungeon/`, `App/` | 单房进房锁门/刷怪/清怪开门循环（`R` 重置）与 P1 灰盒启动器/调试 HUD | `TestRoomController`, `P1GreyboxBootstrapper` | `Core`, `Combat` | 编辑器手测 |
+| 编辑器工具 | `Assets/Code/Editor/` (`AiRougue.Editor`) | 一键生成 P1 灰盒战斗测试场景菜单工具（`AiRougue/Create P1 Greybox Combat Scene`） | `P1GreyboxSceneCreator.CreateScene()` | `Core`, `Runtime` | 编辑器手测 |
 
 ## 高频约定与注意点
 
@@ -49,5 +54,8 @@
 
 ## 最近变更（最多保留最近 5 条）
 
+- `2026-12-22`：完成 P2：纯 C# `Core/Stats` 与 `Core/Buff`（元素链/状态池、部件拼装/迁移/改绑、9 分池/前置解锁/商店重铸、`BuffEngine` + 13 效果注册表）、扩充 `items.json` 至 76 条、接入 `CombatBridge`/`PlayerController`/按 `B` 实时三选一 HUD 及 30 个 `BuffCoreP2Tests` 用例。
+- `2026-12-22`：完成 P1：纯 C# 战斗事件/指令契约、2.5D 相机与 2D 纸片人 Billboard、重入安全 `CombatBridge`、对象池投射物、3 职业注册表普攻、占位敌人、单房锁门清怪循环、一键灰盒场景生成工具及 `CombatP1Tests`。
+- `2026-12-22`：完成 P0：搭建 4 个 `.asmdef`、纯 C# `Core/Data`（含 `SimpleJson` 与 `ConfigLoader`）、初始 3 份 JSON 配置、`AssetCatalog` 占位资源映射层及 EditMode 单元测试。
 - `2026-12-22`：定稿四层解耦架构（JSON 数据 / 纯 C# `Core` / 轻量 `AssetCatalog` / 3D地形+2D纸片人 `Runtime`）及商店高一阶重铸规则。
 - `2026-12-22`：将 `AGENTS.md` / `GEMINI.md` / `MODULES.md` 移至项目根目录，补齐 Unity 2021.3 环境信息、`.gitignore` 与 Unity 协作防踩坑规则。

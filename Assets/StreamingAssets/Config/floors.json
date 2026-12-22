@@ -1,0 +1,82 @@
+{
+  "floors": [
+    {
+      "floorIndex": 1,
+      "name": "废墟入口",
+      "minRooms": 7,
+      "maxRooms": 9,
+      "minPathToBoss": 3,
+      "combatRoomCount": 3,
+      "buffRoomCount": 1,
+      "shopRoomCount": 1,
+      "enemyHpScale": 1.0,
+      "enemyDamageScale": 1.0,
+      "bossId": "boss_floor_1"
+    },
+    {
+      "floorIndex": 2,
+      "name": "幽暗回廊",
+      "minRooms": 9,
+      "maxRooms": 11,
+      "minPathToBoss": 4,
+      "combatRoomCount": 4,
+      "buffRoomCount": 2,
+      "shopRoomCount": 1,
+      "enemyHpScale": 1.35,
+      "enemyDamageScale": 1.2,
+      "bossId": "boss_floor_2"
+    },
+    {
+      "floorIndex": 3,
+      "name": "熔火工坊",
+      "minRooms": 10,
+      "maxRooms": 12,
+      "minPathToBoss": 4,
+      "combatRoomCount": 5,
+      "buffRoomCount": 2,
+      "shopRoomCount": 1,
+      "enemyHpScale": 1.8,
+      "enemyDamageScale": 1.45,
+      "bossId": "boss_floor_3"
+    },
+    {
+      "floorIndex": 4,
+      "name": "霜蚀地窟",
+      "minRooms": 11,
+      "maxRooms": 13,
+      "minPathToBoss": 5,
+      "combatRoomCount": 6,
+      "buffRoomCount": 2,
+      "shopRoomCount": 1,
+      "enemyHpScale": 2.4,
+      "enemyDamageScale": 1.75,
+      "bossId": "boss_floor_4"
+    },
+    {
+      "floorIndex": 5,
+      "name": "星陨祭坛",
+      "minRooms": 13,
+      "maxRooms": 15,
+      "minPathToBoss": 5,
+      "combatRoomCount": 7,
+      "buffRoomCount": 3,
+      "shopRoomCount": 1,
+      "enemyHpScale": 3.2,
+      "enemyDamageScale": 2.1,
+      "bossId": "boss_floor_5"
+    },
+    {
+      "floorIndex": 6,
+      "name": "深渊王座",
+      "minRooms": 15,
+      "maxRooms": 17,
+      "minPathToBoss": 6,
+      "combatRoomCount": 8,
+      "buffRoomCount": 3,
+      "shopRoomCount": 2,
+      "enemyHpScale": 4.2,
+      "enemyDamageScale": 2.55,
+      "bossId": "boss_floor_6"
+    }
+  ]
+}

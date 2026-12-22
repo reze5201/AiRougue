@@ -1,0 +1,19 @@
+{
+    "name": "AiRougue.Editor",
+    "rootNamespace": "AiRougue.Editor",
+    "references": [
+        "AiRougue.Core",
+        "AiRougue.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

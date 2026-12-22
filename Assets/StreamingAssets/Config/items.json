@@ -1,0 +1,536 @@
+{
+  "items": [
+    {
+      "id": "T_hit", "kind": "part", "subkind": "trigger", "pool": "part", "name": "命中",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["onHit"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.3,
+      "iconId": "", "description": "命中：普攻伤害 +3%（伤害加区）",
+      "params": { "event": "on_hit", "builtinStat": "damage_add", "builtinValue": 0.03 }
+    },
+    {
+      "id": "T_crit", "kind": "part", "subkind": "trigger", "pool": "part", "name": "暴击",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["onHit", "crit"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.3,
+      "iconId": "", "description": "暴击：暴击率 +5%（加区）",
+      "params": { "event": "on_crit", "builtinStat": "crit_chance_add", "builtinValue": 0.05 }
+    },
+    {
+      "id": "T_kill", "kind": "part", "subkind": "trigger", "pool": "part", "name": "击杀",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["onHit"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.15,
+      "iconId": "", "description": "击杀：攻击伤害 +4%（伤害加区）",
+      "params": { "event": "on_kill", "builtinStat": "damage_add", "builtinValue": 0.04 }
+    },
+    {
+      "id": "T_hurt", "kind": "part", "subkind": "trigger", "pool": "part", "name": "受击",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["onHit", "defense"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.3,
+      "iconId": "", "description": "受击：减伤 +4%（加区）",
+      "params": { "event": "on_hurt", "builtinStat": "damage_reduction_add", "builtinValue": 0.04 }
+    },
+    {
+      "id": "T_dodge", "kind": "part", "subkind": "trigger", "pool": "part", "name": "闪避",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["onHit"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.3,
+      "iconId": "", "description": "闪避：闪避 +5%（加区）",
+      "params": { "event": "on_dodge", "builtinStat": "dodge_add", "builtinValue": 0.05 }
+    },
+    {
+      "id": "T_familiar_death", "kind": "part", "subkind": "trigger", "pool": "part", "name": "主跟班死亡",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.5,
+      "iconId": "", "description": "主跟班死亡：跟班伤害 +10%（跟班乘区）",
+      "params": { "event": "on_familiar_death", "builtinStat": "familiar_damage_mult", "builtinValue": 0.10 }
+    },
+    {
+      "id": "T_room_enter", "kind": "part", "subkind": "trigger", "pool": "part", "name": "进房",
+      "rarity": 2, "weight": 0.7, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.0,
+      "iconId": "", "description": "进房：最大生命 +6",
+      "params": { "event": "on_room_enter", "builtinStat": "max_hp_add", "builtinValue": 6.0 }
+    },
+    {
+      "id": "T_active_use", "kind": "part", "subkind": "trigger", "pool": "part", "name": "使用主动",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["active"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.0,
+      "iconId": "", "description": "使用主动：攻击速度 +4%（攻速加区）",
+      "params": { "event": "on_active_use", "builtinStat": "attack_speed_add", "builtinValue": 0.04 }
+    },
+    {
+      "id": "T_element_combo", "kind": "part", "subkind": "trigger", "pool": "part", "name": "元素反应",
+      "rarity": 2, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.5,
+      "iconId": "", "description": "元素反应：元素强度 +10%（元素加区）",
+      "params": { "event": "on_element_combo", "builtinStat": "element_power_add", "builtinValue": 0.10 }
+    },
+    {
+      "id": "T_summon", "kind": "part", "subkind": "trigger", "pool": "part", "name": "召唤生成",
+      "rarity": 2, "weight": 0.5, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.3,
+      "iconId": "", "description": "召唤生成：跟班伤害 +8%（跟班乘区）",
+      "params": { "event": "on_summon", "builtinStat": "familiar_damage_mult", "builtinValue": 0.08 }
+    },
+    {
+      "id": "T_consecutive", "kind": "part", "subkind": "trigger", "pool": "part", "name": "连续命中",
+      "rarity": 2, "weight": 0.6, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["onHit"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.5,
+      "iconId": "", "description": "连续命中：计数器 ≥ 5 时触发，攻击速度 +3%（攻速加区）",
+      "params": { "event": "on_hit", "condition": "consecutive>=5", "builtinStat": "attack_speed_add", "builtinValue": 0.03 }
+    },
+    {
+      "id": "T_low_hp", "kind": "part", "subkind": "trigger", "pool": "part", "name": "低血",
+      "rarity": 2, "weight": 0.6, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": 0.5,
+      "iconId": "", "description": "低血：生命 < 40% 时触发，减伤 +4%（加区）",
+      "params": { "event": "all", "condition": "hp<0.40", "builtinStat": "damage_reduction_add", "builtinValue": 0.04 }
+    },
+    {
+      "id": "E_damage", "kind": "part", "subkind": "effect", "pool": "part", "name": "伤害",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "S_hit_target", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "伤害：对目标造成攻击力 × 0.6 的伤害",
+      "params": { "damageMult": 0.6 }
+    },
+    {
+      "id": "E_heal", "kind": "part", "subkind": "effect", "pool": "part", "name": "治疗",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "S_self", "icdMult": 4.0, "baseIcd": null,
+      "iconId": "", "description": "治疗：回复 2% 最大生命",
+      "params": { "healPercent": 0.02 }
+    },
+    {
+      "id": "E_shield", "kind": "part", "subkind": "effect", "pool": "part", "name": "护盾",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": ["defense"], "appTags": [], "selector": "S_self", "icdMult": 4.0, "baseIcd": null,
+      "iconId": "", "description": "护盾：获得 5 点护盾",
+      "params": { "shield": 5.0 }
+    },
+    {
+      "id": "E_apply_state", "kind": "part", "subkind": "effect", "pool": "part", "name": "施加元素",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["element", "dot"], "appTags": [], "selector": "S_hit_target", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "施加元素：对目标施加获得时选择的元素效果（强度 × 1.0）",
+      "params": { "elementChoice": true, "powerMult": 1.0 }
+    },
+    {
+      "id": "E_spawn", "kind": "part", "subkind": "effect", "pool": "part", "name": "生成实体",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["familiar", "spawn"], "appTags": [], "selector": "S_self", "icdMult": 8.0, "baseIcd": null,
+      "iconId": "", "description": "生成实体：生成 1 个主跟班或微型体（获得时二选一，默认主跟班）",
+      "params": { "count": 1, "options": ["main", "micro"] }
+    },
+    {
+      "id": "E_explode", "kind": "part", "subkind": "effect", "pool": "part", "name": "爆炸",
+      "rarity": 2, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["aoe"], "appTags": [], "selector": "S_nearby", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "爆炸：半径 2m，伤害 × 0.8",
+      "params": { "radius": 2.0, "damageMult": 0.8 }
+    },
+    {
+      "id": "E_bounce", "kind": "part", "subkind": "effect", "pool": "part", "name": "弹跳",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["bounce", "projectile"], "appTags": ["projectile"], "selector": "S_chain", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "弹跳：额外弹跳目标 +1",
+      "params": { "extraBounce": 1 }
+    },
+    {
+      "id": "E_pierce", "kind": "part", "subkind": "effect", "pool": "part", "name": "穿透",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": ["pierce", "projectile"], "appTags": ["projectile"], "selector": "S_projectile", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "穿透：穿透 +1",
+      "params": { "pierceAdd": 1 }
+    },
+    {
+      "id": "E_split", "kind": "part", "subkind": "effect", "pool": "part", "name": "分裂",
+      "rarity": 2, "weight": 0.5, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["split", "projectile"], "appTags": ["projectile"], "selector": "S_nearby", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "分裂：分裂 +2 个，每发伤害 -15%",
+      "params": { "splitCount": 2, "damageLoss": 0.15 }
+    },
+    {
+      "id": "E_return", "kind": "part", "subkind": "effect", "pool": "part", "name": "回旋",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": ["return", "projectile"], "appTags": ["projectile"], "selector": "S_projectile", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "回旋：返回再命中一次",
+      "params": { "returnOnce": true }
+    },
+    {
+      "id": "E_taunt", "kind": "part", "subkind": "effect", "pool": "part", "name": "嘲讽",
+      "rarity": 3, "weight": 0.4, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": ["familiar", "defense", "control"], "appTags": ["familiar", "defense"], "selector": "S_nearby", "icdMult": 4.0, "baseIcd": null,
+      "iconId": "", "description": "嘲讽：半径 4m 内敌人攻击主跟班 3 秒",
+      "params": { "radius": 4.0, "duration": 3.0 }
+    },
+    {
+      "id": "E_block", "kind": "part", "subkind": "effect", "pool": "part", "name": "阻挡",
+      "rarity": 2, "weight": 0.5, "decay": 0.4, "exhaust": true, "repeatable": false,
+      "tags": ["familiar", "defense"], "appTags": ["familiar", "defense"], "selector": "S_self", "icdMult": 4.0, "baseIcd": null,
+      "iconId": "", "description": "阻挡：获得持续 5 秒的弹幕阻挡罩",
+      "params": { "duration": 5.0 }
+    },
+    {
+      "id": "E_trigger", "kind": "part", "subkind": "effect", "pool": "part", "name": "触发一次",
+      "rarity": 1, "weight": 0.85, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "S_self", "icdMult": 2.0, "baseIcd": null,
+      "iconId": "", "description": "触发一次：使指定组合立即结算一次",
+      "params": { "triggerOnce": true }
+    },
+    {
+      "id": "M_range", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "范围扩大",
+      "rarity": 2, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["aoe"], "appTags": ["aoe"], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "范围扩大：该组合的可变半径 ×1.2",
+      "params": { "radiusMult": 1.2 }
+    },
+    {
+      "id": "M_extra_target", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "额外目标",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "额外目标：该组合目标上限 +1（硬上限 12）",
+      "params": { "extraTarget": 1 }
+    },
+    {
+      "id": "M_damage_up", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "伤害提高",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "伤害提高：该组合伤害 ×1.15",
+      "params": { "damageMult": 1.15 }
+    },
+    {
+      "id": "M_cooldown_down", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "冷却缩短",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "冷却缩短：该组合 ICD ×0.9（下限 0.05s）",
+      "params": { "icdMult": 0.9 }
+    },
+    {
+      "id": "M_chance_up", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "额外结算提高",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "额外结算提高：该组合额外结算概率 +10 个百分点",
+      "params": { "chanceAdd": 0.1 }
+    },
+    {
+      "id": "M_duration_up", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "持续延长",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["dot"], "appTags": ["element", "dot", "trail"], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "持续延长：该组合的元素/状态持续时间 +30%",
+      "params": { "durationMult": 1.3 }
+    },
+    {
+      "id": "M_value_up", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "效果强度提高",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["element"], "appTags": ["element"], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "效果强度提高：该组合的元素效果强度 +10%",
+      "params": { "valueMult": 1.1 }
+    },
+    {
+      "id": "M_chain_depth", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "链深 +1",
+      "rarity": 2, "weight": 0.5, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": ["chain"], "appTags": ["chain"], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "链深 +1：该组合产生的子事件最大深度 +1（硬上限 7）",
+      "params": { "chainDepthAdd": 1 }
+    },
+    {
+      "id": "M_double_trigger", "kind": "part", "subkind": "modifier", "pool": "modifier", "name": "延迟回响",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "延迟回响：结算 1.0 秒后对原目标再回响结算一次（70% 强度）",
+      "params": { "delaySeconds": 1.0, "powerScale": 0.7 }
+    },
+    {
+      "id": "damage_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "伤害",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "伤害：所有伤害 +15%（乘法）",
+      "params": { "value": 0.15, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "fire_rate_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "射速",
+      "rarity": 1, "weight": 1.0, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "射速：攻速/射速 +15%（乘法）",
+      "params": { "value": 0.15, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "range_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "射程",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "射程：攻击距离 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "projectile_speed_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "弹速",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "弹速：投射物速度 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "move_speed_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "移速",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "移速：移动速度 +10%（乘法）",
+      "params": { "value": 0.10, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "luck_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "幸运",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "幸运：幸运 +1（加法）",
+      "params": { "value": 1.0, "stackMode": "additive" }
+    },
+    {
+      "id": "crit_chance_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "暴击率",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "暴击率：暴击率 +8%（加法）",
+      "params": { "value": 0.08, "stackMode": "additive" }
+    },
+    {
+      "id": "crit_damage_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "暴击伤害",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "暴击伤害：暴击伤害 +25%（加法）",
+      "params": { "value": 0.25, "stackMode": "additive" }
+    },
+    {
+      "id": "aoe_radius_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "范围",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "范围：范围效果 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "projectile_count_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "投射物数量",
+      "rarity": 1, "weight": 0.8, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "投射物数量：投射物 +1（加法）",
+      "params": { "value": 1.0, "stackMode": "additive" }
+    },
+    {
+      "id": "element_damage_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "元素伤害",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "元素伤害：元素链复合效果伤害 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "dot_damage_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "持续伤害",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "持续伤害：持续伤害 +25%（乘法）",
+      "params": { "value": 0.25, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "tick_rate_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "跳速",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跳速：持续伤害跳速 +20%（乘法）",
+      "params": { "value": 0.20, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "cooldown_down", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "冷却缩减",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "冷却缩减：冷却 -10%（乘法）",
+      "params": { "value": 0.10, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "max_health_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "最大生命",
+      "rarity": 1, "weight": 0.9, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "最大生命：最大生命 +20（加法）",
+      "params": { "value": 20.0, "stackMode": "additive" }
+    },
+    {
+      "id": "shield_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "护盾",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "护盾：护盾上限 +15（加法）",
+      "params": { "value": 15.0, "stackMode": "additive" }
+    },
+    {
+      "id": "damage_reduction_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "减伤",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "减伤：减伤 +5%（加法）",
+      "params": { "value": 0.05, "stackMode": "additive" }
+    },
+    {
+      "id": "life_steal_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "吸血",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "吸血：吸血 +3%（加法）",
+      "params": { "value": 0.03, "stackMode": "additive" }
+    },
+    {
+      "id": "dodge_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "闪避",
+      "rarity": 2, "weight": 0.6, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "闪避：闪避 +5%（加法）",
+      "params": { "value": 0.05, "stackMode": "additive" }
+    },
+    {
+      "id": "regen_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "回复",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "回复：每秒回血 +0.5（加法）",
+      "params": { "value": 0.5, "stackMode": "additive" }
+    },
+    {
+      "id": "armor_pen_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "破甲穿透",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "破甲穿透：破甲穿透 +10%（加法）",
+      "params": { "value": 0.10, "stackMode": "additive" }
+    },
+    {
+      "id": "execute_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "处决阈值",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "处决阈值：处决阈值 +5%（加法）",
+      "params": { "value": 0.05, "stackMode": "additive" }
+    },
+    {
+      "id": "energy_regen_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "能量回复",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "能量回复：能量回复 +0.5/秒（加法）",
+      "params": { "value": 0.5, "stackMode": "additive" }
+    },
+    {
+      "id": "max_energy_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "最大能量",
+      "rarity": 2, "weight": 0.7, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "最大能量：最大能量 +10（加法）",
+      "params": { "value": 10.0, "stackMode": "additive" }
+    },
+    {
+      "id": "thorns_damage_up", "kind": "overall", "subkind": "overall", "pool": "stat", "name": "反伤伤害",
+      "rarity": 1, "weight": 0.8, "decay": 0.4, "exhaust": false, "repeatable": true,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "反伤伤害：反伤 +15%（乘法）",
+      "params": { "value": 0.15, "stackMode": "multiplicative" }
+    },
+    {
+      "id": "fire_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "火附魔",
+      "rarity": 2, "weight": 1.0, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["fire"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "火附魔：每次命中附加火效果",
+      "params": { "element": "fire", "applyOn": "on_hit" }
+    },
+    {
+      "id": "ice_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "冰附魔",
+      "rarity": 2, "weight": 1.0, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["ice"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "冰附魔：每次命中附加冰效果",
+      "params": { "element": "ice", "applyOn": "on_hit" }
+    },
+    {
+      "id": "poison_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "毒附魔",
+      "rarity": 2, "weight": 1.0, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["poison"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "毒附魔：每次命中附加毒效果",
+      "params": { "element": "poison", "applyOn": "on_hit" }
+    },
+    {
+      "id": "shock_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "感电附魔",
+      "rarity": 2, "weight": 0.8, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["shock"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "感电附魔：每次命中附加感电效果",
+      "params": { "element": "shock", "applyOn": "on_hit" }
+    },
+    {
+      "id": "bleed_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "流血附魔",
+      "rarity": 2, "weight": 0.7, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["bleed"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "流血附魔：每次命中附加流血效果",
+      "params": { "element": "bleed", "applyOn": "on_hit" }
+    },
+    {
+      "id": "armor_break_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "破甲附魔",
+      "rarity": 2, "weight": 0.8, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["armor_break"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "破甲附魔：每次命中附加破甲效果",
+      "params": { "element": "armor_break", "applyOn": "on_hit" }
+    },
+    {
+      "id": "weak_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "虚弱附魔",
+      "rarity": 2, "weight": 0.7, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["weak"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "虚弱附魔：每次命中附加虚弱效果",
+      "params": { "element": "weak", "applyOn": "on_hit" }
+    },
+    {
+      "id": "mark_attach", "kind": "overall", "subkind": "overall", "pool": "element", "name": "标记附魔",
+      "rarity": 2, "weight": 0.6, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["mark"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "标记附魔：每次命中附加标记效果",
+      "params": { "element": "mark", "applyOn": "on_hit" }
+    },
+    {
+      "id": "form_missile", "kind": "overall", "subkind": "overall", "pool": "form", "name": "导弹",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["projectile", "homing", "aoe"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "导弹：主攻击变为追踪导弹",
+      "params": { "formTags": ["projectile", "homing", "aoe"], "exclusiveGroup": "barrage" }
+    },
+    {
+      "id": "form_shotgun", "kind": "overall", "subkind": "overall", "pool": "form", "name": "霰弹",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["projectile", "aoe"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "霰弹：主攻击变为扇形霰弹",
+      "params": { "formTags": ["projectile", "aoe"], "exclusiveGroup": "barrage" }
+    },
+    {
+      "id": "melt_mod", "kind": "overall", "subkind": "overall", "pool": "element", "name": "融化增强",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "融化增强：含 (火,冰) 相邻对时融化反应伤害 ×2",
+      "params": { "reaction": "melt", "damageMult": 2.0 }
+    },
+    {
+      "id": "explosive_mod", "kind": "overall", "subkind": "overall", "pool": "element", "name": "爆燃增强",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "爆燃增强：含 (火,毒) 相邻对时爆燃反应范围 +50%",
+      "params": { "reaction": "explosive", "radiusMult": 1.5 }
+    },
+    {
+      "id": "familiar_count_up", "kind": "overall", "subkind": "overall", "pool": "familiar", "name": "跟班数量",
+      "rarity": 2, "weight": 0.6, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["familiar"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "跟班数量：主跟班数量 +1（加法）",
+      "params": { "value": 1.0, "stackMode": "additive" }
+    },
+    {
+      "id": "recursion_deep", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "递归加深",
+      "rarity": 4, "weight": 0.12, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "递归加深：链深上限 +2（硬上限 7）",
+      "params": { "chainDepthAdd": 2 }
+    },
+    {
+      "id": "chain_extend", "kind": "overall", "subkind": "overall", "pool": "meta", "name": "链扩展",
+      "rarity": 4, "weight": 0.2, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": ["element"], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "链扩展：元素链上限 5→7，链长强度衰减系数 0.15→0.09",
+      "params": { "maxLength": 7, "decayCoeff": 0.09 }
+    },
+    {
+      "id": "set_fire", "kind": "overall", "subkind": "overall", "pool": "set", "name": "火焰套装",
+      "rarity": 3, "weight": 0.5, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "火焰套装：[fire] 标签达到 2 后激活，火效果伤害 +30%，火效果持续时间 +3 秒",
+      "params": { "requiredTag": "fire", "requiredCount": 2 }
+    },
+    {
+      "id": "set_trigger", "kind": "overall", "subkind": "overall", "pool": "set", "name": "触发套装",
+      "rarity": 3, "weight": 0.4, "decay": 1.0, "exhaust": true, "repeatable": false,
+      "tags": [], "appTags": [], "selector": "", "icdMult": 1.0, "baseIcd": null,
+      "iconId": "", "description": "触发套装：[onHit] 标签达到 3 后激活，所有组合额外结算概率 +20 个百分点，效果数值 +25%",
+      "params": { "requiredTag": "onHit", "requiredCount": 3 }
+    }
+  ]
+}
