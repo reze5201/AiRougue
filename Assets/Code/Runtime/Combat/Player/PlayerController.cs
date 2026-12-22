@@ -23,6 +23,8 @@ namespace AiRougue.Runtime.Combat.Player
 
         private static readonly Plane GroundPlane = new Plane(Vector3.up, Vector3.zero);
 
+        [SerializeField] private bool allowHotSwitchKeys = true;
+
         private CombatBridge bridge;
         private ProjectilePool projectilePool;
         private GameConfigDatabase configDb;
@@ -340,6 +342,11 @@ namespace AiRougue.Runtime.Combat.Player
 
         private void HandleCharacterSwitchInput()
         {
+            if (!allowHotSwitchKeys)
+            {
+                return;
+            }
+
             if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1))
             {
                 SwitchCharacter(MeleeCharacterId);
