@@ -1,0 +1,184 @@
+{
+  "boundPhrases": [
+    {
+      "id": "BP_NECRO",
+      "name": "亡骸回响",
+      "rarity": "Rare",
+      "bagSlots": 2,
+      "sourceRegionId": "region_bone_wastes",
+      "affixIds": ["T_DEATH_ENEMY", "E_SUMMON2"],
+      "description": "强绑定：敌方死亡时 + 召唤 2 个骨偶随从。"
+    },
+    {
+      "id": "BP_PHANTOM",
+      "name": "苦行幻步",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_mist_swamp",
+      "affixIds": ["T_MOVE", "E_ROLL_INV", "C_SLOW"],
+      "description": "强绑定：移动 5m + 幻影翻滚无敌 + 迟滞枷锁（-35%移速）。"
+    },
+    {
+      "id": "BP_VOLLEY",
+      "name": "裂空齐射",
+      "rarity": "Rare",
+      "bagSlots": 2,
+      "sourceRegionId": "region_wind_highland",
+      "affixIds": ["T_KILL", "E_SPLIT_SHOT"],
+      "description": "强绑定：击杀时 + 五芒裂空箭分裂 5 枚。"
+    },
+    {
+      "id": "BP_THORN",
+      "name": "棘甲反噬",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_blight_woods",
+      "affixIds": ["T_HURT", "E_SPIKE_NOVA", "C_FRAGILE"],
+      "description": "强绑定：自身受伤时 + 360° 毒刺新星 + 破绽显露（易伤 +35%）。"
+    },
+    {
+      "id": "BP_DETONATE",
+      "name": "殉爆指令",
+      "rarity": "Epic",
+      "bagSlots": 2,
+      "sourceRegionId": "region_scorch_volcano",
+      "affixIds": ["T_ACTIVE", "E_MINION_BOOM"],
+      "description": "强绑定：施放主动技能后 + 引爆全部随从造成火伤。"
+    },
+    {
+      "id": "BP_FROST_LOCK",
+      "name": "霜狱枷锁",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_frost_tundra",
+      "affixIds": ["T_CRIT", "E_ICE_CAGE", "C_ICD_PLUS"],
+      "description": "强绑定：暴击时 + 极寒冰牢冻结 + 延长 ICD 1.2s。"
+    },
+    {
+      "id": "BP_BONE_QUAKE",
+      "name": "荒冢裂震",
+      "rarity": "Uncommon",
+      "bagSlots": 2,
+      "sourceRegionId": "region_bone_wastes",
+      "affixIds": ["T_KILL", "E_EARTH_QUAKE"],
+      "description": "强绑定：击杀时 + 裂地震波。"
+    },
+    {
+      "id": "BP_BLOOD_REAP",
+      "name": "血祭收割",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_bone_wastes",
+      "affixIds": ["T_HPLOSS", "E_LIFESTEAL_SLASH", "C_BLOOD_TAX"],
+      "description": "强绑定：失血脉冲 + 嗜血弧斩 + 血税契约。"
+    },
+    {
+      "id": "BP_VENOM_SNARE",
+      "name": "毒沼缠足",
+      "rarity": "Uncommon",
+      "bagSlots": 2,
+      "sourceRegionId": "region_mist_swamp",
+      "affixIds": ["T_ATK", "E_TENDRIL"],
+      "description": "强绑定：攻击命中 + 荆棘缠绕定身挂毒。"
+    },
+    {
+      "id": "BP_SWAMP_BLINK",
+      "name": "沼影闪烁",
+      "rarity": "Uncommon",
+      "bagSlots": 2,
+      "sourceRegionId": "region_mist_swamp",
+      "affixIds": ["T_DODGE", "E_BLINK"],
+      "description": "强绑定：无敌闪避成功 + 影步闪现。"
+    },
+    {
+      "id": "BP_METEOR_PACT",
+      "name": "天火陨契",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_scorch_volcano",
+      "affixIds": ["T_CRIT", "E_METEOR_DROP", "C_MANA_BURN"],
+      "description": "强绑定：暴击时 + 陨星轰击 + 魔力透支。"
+    },
+    {
+      "id": "BP_ASH_BLOOD",
+      "name": "余烬燃血",
+      "rarity": "Rare",
+      "bagSlots": 2,
+      "sourceRegionId": "region_scorch_volcano",
+      "affixIds": ["E_LIFESTEAL_SLASH", "M_ELEM_FIRE"],
+      "description": "强绑定：嗜血弧斩 + 烈焰压制乘区。"
+    },
+    {
+      "id": "BP_GALE_STEP",
+      "name": "御风疾走",
+      "rarity": "Uncommon",
+      "bagSlots": 2,
+      "sourceRegionId": "region_wind_highland",
+      "affixIds": ["T_MOVE", "E_BOLT"],
+      "description": "强绑定：移动 5m + 疾风箭矢。"
+    },
+    {
+      "id": "BP_WIND_STORM",
+      "name": "罡风狂袭",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_wind_highland",
+      "affixIds": ["T_ATK", "E_SPLIT_SHOT", "C_STAMINA_DRAIN"],
+      "description": "强绑定：攻击命中 + 五芒裂空箭 + 竭力翻腾（消耗耐力）。"
+    },
+    {
+      "id": "BP_THUNDER_CHAIN",
+      "name": "雷林电掣",
+      "rarity": "Rare",
+      "bagSlots": 2,
+      "sourceRegionId": "region_blight_woods",
+      "affixIds": ["T_ELEM_REACT", "E_CHAIN_LIGHTNING"],
+      "description": "强绑定：元素交响 + 天雷链弧。"
+    },
+    {
+      "id": "BP_WOOD_AEGIS",
+      "name": "古木护心",
+      "rarity": "Uncommon",
+      "bagSlots": 2,
+      "sourceRegionId": "region_blight_woods",
+      "affixIds": ["T_HURT", "E_SHIELD_PULSE"],
+      "description": "强绑定：受伤反冲 + 符文护盾脉冲。"
+    },
+    {
+      "id": "BP_GLACIAL_SHIELD",
+      "name": "霜甲守望",
+      "rarity": "Rare",
+      "bagSlots": 2,
+      "sourceRegionId": "region_frost_tundra",
+      "affixIds": ["T_ACTIVE", "E_SHIELD_PULSE"],
+      "description": "强绑定：主动施放 + 符文护盾脉冲。"
+    },
+    {
+      "id": "BP_WINTER_GROWTH",
+      "name": "极冬蓄势",
+      "rarity": "Rare",
+      "bagSlots": 2,
+      "sourceRegionId": "region_frost_tundra",
+      "affixIds": ["E_ICE_CAGE", "M_ELEM_ICE"],
+      "description": "强绑定：极寒冰牢 + 凛冬压制乘区。"
+    },
+    {
+      "id": "BP_SACRIFICE_SWARM",
+      "name": "祭骨狂潮",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_bone_wastes",
+      "affixIds": ["E_SUMMON2", "M_SUMMON_RESONANCE", "C_SACRIFICE_MINION"],
+      "description": "强绑定：骨偶双生 + 亡灵共鸣乘区 + 祭骨偿债（+4负载）。"
+    },
+    {
+      "id": "BP_STORM_SURGE",
+      "name": "雷暴超载",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_blight_woods",
+      "affixIds": ["E_CHAIN_LIGHTNING", "M_ELEM_LIGHTNING", "C_FRAGILE"],
+      "description": "强绑定：天雷链弧 + 天雷压制乘区 + 破绽显露。"
+    }
+  ]
+}

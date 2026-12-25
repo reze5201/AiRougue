@@ -31,15 +31,24 @@ namespace AiRougue.Runtime.Assets
             public AudioClip clip;
         }
 
+        [Serializable]
+        public class MaterialEntry
+        {
+            public string id;
+            public Material material;
+        }
+
         [SerializeField] private List<SpriteEntry> characterAndEntitySprites = new List<SpriteEntry>();
         [SerializeField] private List<SpriteEntry> iconSprites = new List<SpriteEntry>();
         [SerializeField] private List<PrefabEntry> prefabs = new List<PrefabEntry>();
         [SerializeField] private List<AudioEntry> audioClips = new List<AudioEntry>();
+        [SerializeField] private List<MaterialEntry> materials = new List<MaterialEntry>();
 
         private readonly Dictionary<string, Sprite> visualSpriteIndex = new Dictionary<string, Sprite>();
         private readonly Dictionary<string, Sprite> iconSpriteIndex = new Dictionary<string, Sprite>();
         private readonly Dictionary<string, GameObject> prefabIndex = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, AudioClip> audioIndex = new Dictionary<string, AudioClip>();
+        private readonly Dictionary<string, Material> materialIndex = new Dictionary<string, Material>();
         private bool indexDirty = true;
 
         private void OnEnable()
@@ -127,6 +136,24 @@ namespace AiRougue.Runtime.Assets
             }
 
             clip = null;
+            return false;
+        }
+
+        public bool TryGetMaterial(string materialId, out Material material)
+        {
+            string key = NormalizeId(materialId);
+            if (key != null)
+            {
+                EnsureIndexes();
+                Material configured;
+                if (materialIndex.TryGetValue(key, out configured) && configured != null)
+                {
+                    material = configured;
+                    return true;
+                }
+            }
+
+            material = null;
             return false;
         }
 
@@ -368,6 +395,59 @@ namespace AiRougue.Runtime.Assets
             audioIndex[key] = clip;
         }
 
+        public void SetMaterial(string id, Material material)
+        {
+            string key = NormalizeId(id);
+            if (key == null)
+            {
+                return;
+            }
+
+            if (materials == null)
+            {
+                materials = new List<MaterialEntry>();
+            }
+
+            bool found = false;
+            for (int i = materials.Count - 1; i >= 0; i--)
+            {
+                MaterialEntry entry = materials[i];
+                if (entry == null || NormalizeId(entry.id) != key)
+                {
+                    continue;
+                }
+
+                if (material == null)
+                {
+                    materials.RemoveAt(i);
+                }
+                else
+                {
+                    entry.id = key;
+                    entry.material = material;
+                    found = true;
+                }
+            }
+
+            if (material == null)
+            {
+                EnsureIndexes();
+                materialIndex.Remove(key);
+                return;
+            }
+
+            if (!found)
+            {
+                MaterialEntry entry = new MaterialEntry();
+                entry.id = key;
+                entry.material = material;
+                materials.Add(entry);
+            }
+
+            EnsureIndexes();
+            materialIndex[key] = material;
+        }
+
         private void MarkIndexDirty()
         {
             indexDirty = true;
@@ -389,6 +469,7 @@ namespace AiRougue.Runtime.Assets
             iconSpriteIndex.Clear();
             prefabIndex.Clear();
             audioIndex.Clear();
+            materialIndex.Clear();
 
             if (characterAndEntitySprites != null)
             {
@@ -458,6 +539,24 @@ namespace AiRougue.Runtime.Assets
                     if (key != null)
                     {
                         audioIndex[key] = entry.clip;
+                    }
+                }
+            }
+
+            if (materials != null)
+            {
+                for (int i = 0; i < materials.Count; i++)
+                {
+                    MaterialEntry entry = materials[i];
+                    if (entry == null || entry.material == null)
+                    {
+                        continue;
+                    }
+
+                    string key = NormalizeId(entry.id);
+                    if (key != null)
+                    {
+                        materialIndex[key] = entry.material;
                     }
                 }
             }

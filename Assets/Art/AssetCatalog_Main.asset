@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e262243616ec787489322018bb5e6020, type: 3}
+  m_Name: AssetCatalog_Main
+  m_EditorClassIdentifier: 
+  characterAndEntitySprites:
+  - id: char_melee
+    sprite: {fileID: 21300000, guid: 758d2970d0abe664ea80c3fc119ae037, type: 3}
+  - id: char_archer
+    sprite: {fileID: 21300000, guid: 1345589b983a31345a853eef8add4674, type: 3}
+  - id: char_mage
+    sprite: {fileID: 21300000, guid: 2c68d71c7c8082d45b58460087ef6393, type: 3}
+  - id: enemy_melee
+    sprite: {fileID: 21300000, guid: 8f71830af4154c9409c86845b9a9060f, type: 3}
+  - id: enemy_ranged
+    sprite: {fileID: 21300000, guid: 0ab6d2a4c7ff1bc44945d307dfff0974, type: 3}
+  - id: familiar_main
+    sprite: {fileID: 21300000, guid: 79706898ba985df439d25009f3dbef3d, type: 3}
+  - id: familiar_micro
+    sprite: {fileID: 21300000, guid: 7f9660feb40d9af4fb4dafe72bebddd1, type: 3}
+  - id: boss_floor_1
+    sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  - id: boss_floor_2
+    sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  - id: boss_floor_3
+    sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  - id: boss_floor_4
+    sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  - id: boss_floor_5
+    sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  - id: boss_floor_6
+    sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  iconSprites: []
+  prefabs:
+  - id: room_start
+    prefab: {fileID: 5308036691793948159, guid: 5561c4b20438baa499134760e627c693, type: 3}
+  - id: room_combat
+    prefab: {fileID: 8650915749782051475, guid: 56f4df670ca5bc04ab1df4ad7e9c51db, type: 3}
+  - id: room_buff
+    prefab: {fileID: 2867341425946321948, guid: e1945a76d34ecfb4c9c5cb94d6bc4cd2, type: 3}
+  - id: room_shop
+    prefab: {fileID: 1272090313410468238, guid: 69ab6dd256756ff4187009dda3f06446, type: 3}
+  - id: room_boss
+    prefab: {fileID: 5298409774750932871, guid: 81f1938fae21cda46baaf3f6ef197650, type: 3}
+  - id: corridor_ns
+    prefab: {fileID: 8849401974341927596, guid: bcedd79331814bc428de48a785cb2cd9, type: 3}
+  - id: corridor_ew
+    prefab: {fileID: 5993764944484675460, guid: af3652a59132bcc46960506e75e96d05, type: 3}
+  - id: door_barrier
+    prefab: {fileID: 5653851638246497356, guid: 05c78ba807ba85e44a2805c88fdf8098, type: 3}
+  - id: prop_chest
+    prefab: {fileID: 8927005799978105918, guid: 88785fae67485c248bc45ff520eb6307, type: 3}
+  - id: prop_boss_chest
+    prefab: {fileID: 8801565971132089463, guid: a7f89b0f573ba10488b35fba25e8bb94, type: 3}
+  - id: prop_potion
+    prefab: {fileID: 4922953508908169821, guid: 4061f53fb8692d24dbb8651b91453713, type: 3}
+  - id: prop_shop_kiosk
+    prefab: {fileID: 2738118639930152047, guid: 24e8bb5c59920ab4285eaab09c64df52, type: 3}
+  - id: prop_buff_altar
+    prefab: {fileID: 3999580290483624460, guid: d312e48b8e62d194facaffaf42f99d36, type: 3}
+  - id: prop_portal
+    prefab: {fileID: 5198184275151133992, guid: 7200489531c38124cb7a2d328d5cb132, type: 3}
+  audioClips: []
+  materials:
+  - id: wall_mat
+    material: {fileID: 2100000, guid: 19f40c3799fd1334897f81cd62f2066d, type: 2}
+  - id: corridor_mat
+    material: {fileID: 2100000, guid: f5d887ee98b454b47b0d1a533eb620fb, type: 2}
+  - id: door_mat
+    material: {fileID: 2100000, guid: 13d8078b1dcb4aa4a9de42f643a81f3f, type: 2}

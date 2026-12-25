@@ -1,0 +1,88 @@
+{
+  "regions": [
+    {
+      "id": "region_bone_wastes",
+      "name": "枯骨荒原",
+      "biomeElement": "Earth",
+      "centerX": -60.0,
+      "centerZ": 52.0,
+      "radius": 65.0,
+      "mvpEnabled": true,
+      "neighbors": ["region_mist_swamp", "region_scorch_volcano", "region_frost_tundra", "region_blight_woods"],
+      "preferredPhraseIds": ["BP_NECRO", "BP_BONE_QUAKE", "BP_BLOOD_REAP", "BP_SACRIFICE_SWARM"],
+      "preferredAffixIds": ["T_DEATH_ENEMY", "T_HPLOSS", "E_SUMMON2", "E_EARTH_QUAKE", "M_ELEM_EARTH", "M_SUMMON_RESONANCE", "C_BLOOD_TAX", "C_MINION_DECAY", "C_SACRIFICE_MINION"],
+      "shopCleanserStock": 1,
+      "description": "骸骨杂兵与死灵精英聚集，主产死亡扳机、骨偶随从、土系震波与血税词条。"
+    },
+    {
+      "id": "region_mist_swamp",
+      "name": "迷雾沼泽",
+      "biomeElement": "Poison",
+      "centerX": 60.0,
+      "centerZ": 52.0,
+      "radius": 65.0,
+      "mvpEnabled": true,
+      "neighbors": ["region_bone_wastes", "region_scorch_volcano", "region_wind_highland", "region_frost_tundra"],
+      "preferredPhraseIds": ["BP_PHANTOM", "BP_VENOM_SNARE", "BP_SWAMP_BLINK"],
+      "preferredAffixIds": ["T_MOVE", "T_DODGE", "E_ROLL_INV", "E_BLINK", "E_TENDRIL", "M_ELEM_POISON", "M_SHORT_DIST"],
+      "shopCleanserStock": 1,
+      "description": "毒蛙与影行者盘踞，主产移动/闪避扳机、翻滚无敌、荆棘缠绕与毒系乘区。"
+    },
+    {
+      "id": "region_scorch_volcano",
+      "name": "焦土火山",
+      "biomeElement": "Fire",
+      "centerX": 0.0,
+      "centerZ": -52.0,
+      "radius": 65.0,
+      "mvpEnabled": true,
+      "neighbors": ["region_bone_wastes", "region_mist_swamp", "region_blight_woods", "region_wind_highland"],
+      "preferredPhraseIds": ["BP_DETONATE", "BP_METEOR_PACT", "BP_ASH_BLOOD"],
+      "preferredAffixIds": ["M_ELEM_FIRE", "E_MINION_BOOM", "E_METEOR_DROP", "E_LIFESTEAL_SLASH", "T_ACTIVE", "C_STAMINA_DRAIN", "C_MANA_BURN"],
+      "shopCleanserStock": 1,
+      "description": "熔岩傀儡与火萨满活跃，主产火系压制、陨星轰击、随从殉爆与高代价爆发。"
+    },
+    {
+      "id": "region_wind_highland",
+      "name": "风蚀高地",
+      "biomeElement": "Wind",
+      "centerX": 120.0,
+      "centerZ": -52.0,
+      "radius": 65.0,
+      "mvpEnabled": false,
+      "neighbors": ["region_mist_swamp", "region_scorch_volcano", "region_frost_tundra"],
+      "preferredPhraseIds": ["BP_VOLLEY", "BP_GALE_STEP", "BP_WIND_STORM"],
+      "preferredAffixIds": ["T_ATK", "T_KILL", "E_BOLT", "E_SPLIT_SHOT", "M_ELEM_WIND", "M_KILL_GROW"],
+      "shopCleanserStock": 1,
+      "description": "地形开阔弹幕密集，主产分裂弹幕、风元素压制与攻击/击杀扳机。"
+    },
+    {
+      "id": "region_blight_woods",
+      "name": "腐化林地",
+      "biomeElement": "Lightning",
+      "centerX": -120.0,
+      "centerZ": -52.0,
+      "radius": 65.0,
+      "mvpEnabled": false,
+      "neighbors": ["region_bone_wastes", "region_scorch_volcano", "region_frost_tundra"],
+      "preferredPhraseIds": ["BP_THORN", "BP_THUNDER_CHAIN", "BP_WOOD_AEGIS", "BP_STORM_SURGE"],
+      "preferredAffixIds": ["T_HURT", "T_ELEM_REACT", "E_SPIKE_NOVA", "E_CHAIN_LIGHTNING", "E_SHIELD_PULSE", "M_ELEM_LIGHTNING", "C_FRAGILE"],
+      "shopCleanserStock": 1,
+      "description": "棘甲虫与树精围攻，主产受伤反伤、天雷链弧与护盾续航。"
+    },
+    {
+      "id": "region_frost_tundra",
+      "name": "极寒冰原",
+      "biomeElement": "Ice",
+      "centerX": 0.0,
+      "centerZ": 130.0,
+      "radius": 65.0,
+      "mvpEnabled": false,
+      "neighbors": ["region_bone_wastes", "region_mist_swamp", "region_wind_highland", "region_blight_woods"],
+      "preferredPhraseIds": ["BP_FROST_LOCK", "BP_GLACIAL_SHIELD", "BP_WINTER_GROWTH"],
+      "preferredAffixIds": ["T_CRIT", "E_ICE_CAGE", "M_GROW_LV", "M_ELEM_ICE", "M_HASTE_GROW", "M_LOW_HP_RESONANCE"],
+      "shopCleanserStock": 1,
+      "description": "高护甲冰霜守卫坐镇，主产冰冻控场、成长乘区与高稀有法则。"
+    }
+  ]
+}

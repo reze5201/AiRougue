@@ -1,68 +1,51 @@
-# MODULES.md — 项目模块索引
+# MODULES.md — 项目模块索引（V4 大平原生存 + 五类栏位造句构筑版）
 
-> 用途：让 Antigravity 和 `dsh` 在开始任务前快速定位相关文件与引擎约定，节省全局扫描开销。
-> 维护规则：**只记当前现状**，保持精简；由 Antigravity 在任务验收后统一更新，不堆流水账。
+> 用途：让 Antigravity 快速定位相关文件与引擎约定，只记当前现状，保持精简。
 
 ## 项目概览
 
-- **项目类型**：俯视角 2.5D 肉鸽（Unity 3D 项目）
+- **项目类型**：俯视角 2.5D 肉鸽（3D 大平原地形 + 2D 纸片人角色与怪物）
+- **核心玩法**：50 分钟三天昼夜（及 15 分钟 3 区 MVP）大平原六生态区生存 + BFS 连通毒圈缩圈 + 五类栏位造句构筑（触发扳机 / 触发效果 / 局部独立乘区 / 限制与代价 / 结构化 `RulePatch` 自定义法则）+ 强绑定词组与清洗液解绑 + 5 项硬上限安全阀
 - **引擎 / 语言**：Unity `2021.3.45f1c1`（Built-in 3D 渲染管线）/ C#
-- **已装关键包**：`com.unity.ugui`、`com.unity.textmeshpro` (3.0.6)、`com.unity.test-framework` (1.1.33)（当前**未安装** URP/HDRP、**未安装**新版 `com.unity.inputsystem`，使用旧版 `UnityEngine.Input`）
-- **构建 / 验证命令**：
-  - 已有 `.csproj` 语法检查：`dotnet build AiRougue.sln`（注意：新增 `.cs` 后需先切回 Unity 编辑器刷新项目文件）
-  - 运行与测试：在 Unity 编辑器内执行 Play / Test Runner（EditMode & PlayMode）
+- **已装关键包**：`com.unity.ugui`、`com.unity.textmeshpro` (3.0.6)、`com.unity.test-framework` (1.1.33)（未装 URP/HDRP、未装新版 InputSystem，使用旧版 `UnityEngine.Input`）
 - **Git 仓库**：已初始化（根目录已配置 `.gitignore`）
 
 ## 现有关键文件与目录
 
 | 路径 | 用途 |
 | :--- | :--- |
-| `AGENTS.md` | 通用协作规范与 Unity 防踩坑约束（Antigravity 与 `dsh` 共同读取） |
-| `GEMINI.md` | Antigravity 角色与派发/接管策略 |
+| `AGENTS.md` | 通用协作规范与 Unity 防踩坑约束 |
+| `GEMINI.md` | Antigravity 架构师与工程执行规范 |
 | `MODULES.md` | 本文件：项目现状、模块索引与高频约定 |
-| `.gitignore` | Unity 标准 Git 忽略配置 |
-| `Assets/Docs/方案.txt` | 部件化 Buff 系统可执行规格 v3.0（140 件：触发器/效果/修饰器/整体池/元素链/套装/双生共鸣/两两协同） |
-| `Assets/Docs/ART_ASSET_MANIFEST.md` | 正式美术资源替换 ID 清单（2D 纸片人/Boss/跟班 Sprite、3D 房间/走廊/宝箱/药剂 Prefab 尺寸与回退规范） |
+| `Assets/Art/` | 第一批正式美术包（Art Pack 1）：11 张 512×512 透明 Sprite、2 张无缝石砖纹理、4 个 Built-in 自定义 Shader、材质/Prefab 与 `AssetCatalog_Main.asset` |
 | `Assets/Code/` | 游戏业务脚本根目录（4 个 `.asmdef`：`Core` / `Runtime` / `Editor` / `Tests.EditMode`） |
-| `Assets/StreamingAssets/Config/` | JSON 静态配置目录（`characters.json` / 完整 140 件 `items.json` / `floors.json` / `meta_upgrades.json`） |
-| `Assets/Scenes/` | Unity 场景目录 |
+| `Assets/StreamingAssets/Config/V4/` | V4 静态 JSON 配置（12 载体 `carriers.json`、44 单字 `affixes_v4.json`、20 绑定词组 `bound_phrases.json`、16 法则 `laws.json`、6 生态区 `regions.json`） |
+| `Assets/Scenes/` | V4 场景目录（`V4_PlainsMvp.unity` / `V4_PlainsFull50Min.unity`） |
 
 ## 业务模块清单
 
-> 架构分层：**数据层（JSON） → 纯 C# 核心逻辑层（`AiRougue.Core`） → 轻量资源映射层（`Runtime/Assets`） → Unity 表现/交互层（`AiRougue.Runtime`）**。
+> 架构分层：**JSON 数据（`StreamingAssets/Config/V4`） → 纯 C# 核心层（`AiRougue.Core`，零 Unity 依赖） → 轻量资源映射层（`Runtime/Assets`） → Unity 表现/交互层（`AiRougue.Runtime`）**。
 
 | 模块 | 路径 | 职责 | 关键入口 / 对外接口 | 依赖 | 测试 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 配置数据 | `Assets/StreamingAssets/Config/` | 静态数值与规则 JSON（3 职业、方案完整 140 条 Buff/部件覆盖 9 池、1–6 层配置、6 条局外成长） | `characters.json`, `items.json`, `floors.json`, `meta_upgrades.json` | 无 | `ConfigLoaderTests`, `BuffFullP4Tests` |
-| 核心数据层 | `Assets/Code/Core/Data/` (`AiRougue.Core`) | 零 Unity 依赖纯 C#：递归下降 `SimpleJson`、`JsonReader`、`RarityUtil`、DTO、只读库与加载校验 | `SimpleJson.Parse()`, `ConfigLoader.LoadFromDirectory()`, `GameConfigDatabase` | 无 | `ConfigLoaderTests` |
-| 核心战斗契约 | `Assets/Code/Core/Combat/` (`AiRougue.Core`) | 零 Unity 依赖事件/指令协议：10 种 `GameEventKind`、12 种 `CombatCommandKind`、`ICombatEventSink`、`Vec3` | `GameEvent`, `CombatCommand`, `ICombatEventSink` | 无 | `CombatP1Tests` |
-| 属性与继承层 | `Assets/Code/Core/Stats/` (`AiRougue.Core`) | 方案 §1.4–1.5 属性公式（加/乘区、全硬上限、召唤物 14 项继承、`cost_exempt`、`stat_convert`） | `StatSheet`, `StatType` | `Core/Data` | `BuffCoreP2Tests` |
-| 部件化 Buff 引擎 | `Assets/Code/Core/Buff/` (`AiRougue.Core`) | 方案 v3.0 完整引擎：28 反应+15 顺序终态+元素风暴、部件拼装/迁移/改绑、9 分池+前置解锁+商店重铸、13 效果(含跨触发器 `E_trigger`)、10 双生共鸣(上限2)、10 以撒协同、10 主动道具、预兆保底 | `BuffEngine`, `SynergySystem`, `ActiveItemManager`, `ElementChainEngine`, `PoolDrawer` | `Core/Data`, `Combat`, `Stats` | `BuffCoreP2Tests`, `BuffFullP4Tests`, `BuffCombinationAuditP5Tests` |
-| 局外成长与存档 | `Assets/Code/Core/Meta/` (`AiRougue.Core`) | 零 IO 纯 C# 灵魂碎片结算、永久属性升级与 JSON 存档序列化 | `MetaProgressionService`, `MetaSaveData` | `Core/Data`, `Stats` | `BuffFullP4Tests` |
-| 地牢拓扑生成 | `Assets/Code/Core/Dungeon/` (`AiRougue.Core`) | 元气骑士式纯 C# 网格房间生成（无 2×2 粘连、Start→Boss 距离、支路商店/Buff 房、小地图迷雾揭露） | `DungeonGenerator`, `FloorMap`, `RoomNode` | `Core/Data` | `DungeonAndRunP3Tests` |
-| 单局与商店重铸 | `Assets/Code/Core/Run/` (`AiRougue.Core`) | 5–6 层单局状态机、金币与商店货架、`ShopReforgeService`（金币+2件原料→高一阶稀有度三选一） | `RunSession`, `ShopReforgeService`, `ShopInventory` | `Core/Buff`, `Dungeon`, `Stats` | `DungeonAndRunP3Tests` |
-| 资源映射层 | `Assets/Code/Runtime/Assets/` (`AiRougue.Runtime`) | ID → Sprite/Prefab/Audio 轻量 `ScriptableObject` 映射表，缺失自动回退确定性 2D 占位图 | `AssetCatalog`, `PlaceholderVisualFactory` | `Core` | `AssetCatalogTests` |
-| 2.5D 相机与表现 | `Assets/Code/Runtime/Camera/`, `Combat/Visual/` | 固定倾角俯视角平滑跟随相机（含前探/震屏）与 2D 纸片人 Billboard（翻转/闪白/脚底阴影） | `TopDownCameraFollow`, `SpriteBillboard` | 无 | 编辑器手测 |
-| 战斗桥接与实体 | `Assets/Code/Runtime/Combat/Bridge/`, `Player/`, `Projectile/`, `Enemy/`, `Familiar/` | 全指令 `CombatBridge`、支持穿透/弹跳/分裂/回旋/追踪的投射物池、3 职业+10 种形态行为、2D 纸片跟班/微型体(10/30 上限)、敌人(含减速与挑衅增速)与层 Boss | `CombatBridge`, `PlayerController`, `FormAttackBehaviors`, `Projectile`, `FamiliarManager`, `BossController` | `Core`, `Assets` | `CombatP1Tests`, `RuntimeWiringP5Tests` |
-| 地牢、UI 与总控 | `Assets/Code/Runtime/Dungeon/`, `App/`, `UI/` | 支持 `AssetCatalog` 主题 Prefab 优先插槽的 3D 楼层建造、锁门房间+清房宝箱+Boss 随机药剂、`DungeonRunManager`（含主动 `Q/F/Space` 与本地存档）、全流程 UI（选角+局外成长/HUD+主动+共鸣协同/迷雾通道小地图/三选一/商店重铸/Tab 改绑/结算） | `FloorRuntimeBuilder`, `DungeonRoomController`, `DungeonRunManager`, `RunHudController` | `Core`, `Combat` | `RuntimeWiringP5Tests` |
-| 编辑器工具 | `Assets/Code/Editor/` (`AiRougue.Editor`) | 一键生成场景菜单：`Create P1 Greybox Combat Scene` & `Create P3 Full Run Scene` | `P1GreyboxSceneCreator`, `P3FullRunSceneCreator` | `Core`, `Runtime` | 编辑器手测 |
+| V4 静态配置 | `Assets/StreamingAssets/Config/V4/` | 12 载体（6 武器+6 核心）、44 单字词条、20 强绑定词组、16 结构化 `RulePatch` 法则、6 生态区邻接图 | `carriers.json`, `affixes_v4.json`, `bound_phrases.json`, `laws.json`, `regions.json` | 无 | `V4SentenceEngineTests`, `V4M5FullValidationTests` |
+| 通用纯 C# 基础 | `Assets/Code/Core/Data/`, `Core/Combat/` | 零引擎依赖递归下降 JSON 解析器与轻量三维向量 | `SimpleJson`, `JsonReader`, `Vec3` | 无 | `V4SentenceEngineTests` |
+| V4 数据与 6 元素 | `Assets/Code/Core/V4/Data/` (`AiRougue.Core`) | 6 元素循环克制（`火→毒→土→雷→冰→风→火`：`×1.60 / ×1.35 / ×1.00 / ×0.80`）、5 表 JSON 跨表校验加载 | `V4ElementUtil`, `V4ConfigLoader`, `V4ConfigDatabase` | `Core/Data` | `V4SentenceEngineTests` |
+| V4 造句引擎与安全阀 | `Assets/Code/Core/V4/Engine/` (`AiRougue.Core`) | 五类栏位造句编译（局部乘区公式+法则优先级覆写+负载校验）、12 格背包/绑定词组/清洗液解绑、5 项硬上限安全阀、局内等级与全链路溯源 | `V4SentenceEngine`, `V4CarrierCompiler`, `V4SafetyGuard`, `V4Inventory`, `V4LevelingSystem` | `Core/V4/Data`, `Core/Combat` | `V4SentenceEngineTests`, `V4M5FullValidationTests` |
+| V4 大平原与自动存档 | `Assets/Code/Core/V4/OpenWorld/` (`AiRougue.Core`) | 15 分钟 3 区 / 50 分钟 6 区三天昼夜状态机、Voronoi 分区与 BFS 连通缩圈、生态掉率、1 次不灭信物复活、夜 Boss 自动局内存档序列化 | `V4OpenWorldSession`, `V4PoisonRingPlanner`, `V4DropTableService`, `V4RunSnapshotSerializer` | `Core/V4/Engine` | `V4OpenWorldTests`, `V4M5FullValidationTests` |
+| 资源映射与 2.5D 表现 | `Assets/Code/Runtime/Assets/`, `Camera/`, `Combat/Visual/` | `AssetCatalog`（Sprite/Prefab/Audio/Material 映射与占位回退）、严格跟随俯视角相机、2D 纸片人程序化动效+闪白/染色 Shader、Shader 剑气与冲击波 | `AssetCatalog`, `TopDownCameraFollow`, `SpriteBillboard`, `AnimatedShaderVfx` | 无 | `AssetCatalogTests` |
+| V4 战斗、流式大平原与拆分 UI | `Assets/Code/Runtime/V4/` (`AiRougue.Runtime`) | 对象池敌人(局部避障+终局破妄重击)/骨偶随从/弹幕(120 FIFO 上限)、区分走动与翻滚的玩家控制器、38m 流式营地大平原、主控与 4 个独立 UI（HUD/造句工坊清洗与读档/战略大地图/商店法则弹窗） | `V4PlainsRunManager`, `V4PlayerController`, `V4CombatPoolManager`, `V4PlainsWorldBuilder`, `V4WorkshopUiController`, `V4WorldMapUiController` | `Core/V4`, `Assets`, `Camera`, `Combat/Visual` | 编辑器手测 |
+| 编辑器一键工具 | `Assets/Code/Editor/` (`AiRougue.Editor`) | 美术导入绑定与 V4 场景一键生成：`Setup Art Pack 1 (Import & Bind)`、`Create V4 Plains MVP Scene`、`Create V4 Full 50-Min Scene` | `ArtPack1Importer`, `V4PlainsMvpSceneCreator` | `Core/V4`, `Runtime` | 编辑器手测 |
 
 ## 高频约定与注意点
 
-- **严格分层与可拓展性**：逻辑、数据、表现三者解耦；新增角色/Buff/效果/怪物/房间优先通过 **JSON 数据 + 接口注册表（Registry/Handler）** 扩展，禁止在核心循环里写巨型 `switch` 硬编码。
-- **2.5D 视觉与物理方案**：**3D 地形 + 2D 纸片人**。逻辑与碰撞统一在 3D **XZ 平面（Y 轴朝上）**，视觉节点独立挂在子物体 `SpriteBillboard`（2D Sprite 朝向俯视角相机 + 脚底投影），方便随时替换美术资源。
-- **商店重铸（合成）规则**：消耗 **金币 + 2 个不需要的 Buff/部件** → 按 `min(最高稀有度, max(A, B) + 1)` 触发 1 次更高稀有度等级的三选一（所有 Buff 在 JSON 中维护 `rarity` 字段）。
-- **JSON + 轻量资源映射**：数值与机制统一存 `Assets/StreamingAssets/Config/*.json`（纯 C# 单测可直接读盘）；Sprite/Prefab/特效/音效仅通过字符串 ID 在 `AssetCatalog` 中映射，核心逻辑不持有任何 Unity 资源引用。
-- **API 兼容约束**：严格基于 Unity 2021.3 Built-in 管线与旧版 Input Manager，未显式装包前禁止引用 URP、`UnityEngine.InputSystem` 或 Unity 6 API。
-- **元数据保护**：新建 `.cs` 不手写 `.meta`；不擅自重命名或移动已被 Scene / Prefab 引用的脚本。
+- **严格分层与纯 C# 测试**：`Assets/Code/Core/` 禁止引用 `UnityEngine` / `UnityEditor`，所有规则改写、安全阀、缩圈连通性与存档序列化均通过 EditMode 纯 C# 单元测试保障。
+- **V4 全局不可覆盖硬上限**：单载体 `ICD ≥ 0.05s`（`20次/s`）、全角色 `40次/s`、`MaxChainDepth = 4`、`ActorDeathDedup` 死亡去重、随从 `12/24` 上限与溢出灵魂震荡、无敌不叠加 + `0.20s` 强制空窗期、翻滚位移绝不反馈 `T_MOVE`（下限 `1.8m`）、同屏我方弹幕 `120` FIFO 上限。
+- **API 兼容约束**：严格基于 Unity 2021.3 Built-in 管线与旧版 Input Manager，禁止引用 URP、`UnityEngine.InputSystem` 或 Unity 6 API；新建 `.cs` 不手写 `.meta`。
 
 ## 最近变更（最多保留最近 5 条）
 
-- `2026-12-22`：完成 P5：深度审计并修复 8 处 Buff 组合联动遗漏（`E_trigger` 跨触发器、套装二段效果、状态池增伤/真实冻结/减速、四元素风暴、`stat_randomize`、挑衅移速、近战射程），新增 `BuffCombinationAuditP5Tests`（含 30 局蒙特卡洛回归）、`RuntimeWiringP5Tests` 与正式美术替换清单 `ART_ASSET_MANIFEST.md`。
-- `2026-12-22`：完成 P4 + 房间美术 Prefab 插槽：`FloorRuntimeBuilder` 接入 `AssetCatalog` 主题插槽；补齐完整 140 件 `items.json` 与 `meta_upgrades.json`；落地 10 双生共鸣、10 以撒协同、10 主动道具、10 攻击形态、真实穿透/弹跳/分裂/回旋/追踪弹道、2D 跟班/微型体、局外成长存档与 17 个 `BuffFullP4Tests` 用例。
-- `2026-12-22`：完成 P3：纯 C# 元气骑士式地牢生成器、商店高一阶重铸与 `RunSession`、Runtime 楼层建造/Boss/总控器、完整局内 UI（选角/小地图/商店重铸/Tab 组合改绑）、一键 P3 场景工具及 14 个 `DungeonAndRunP3Tests` 用例。
-- `2026-12-22`：完成 P2：纯 C# `Core/Stats` 与 `Core/Buff`（元素链/状态池、部件拼装/迁移/改绑、9 分池/前置解锁/商店重铸、`BuffEngine` + 13 效果注册表）、扩充 `items.json` 至 76 条、接入 `CombatBridge`/`PlayerController`/按 `B` 实时三选一 HUD 及 30 个 `BuffCoreP2Tests` 用例。
-- `2026-12-22`：完成 P1：纯 C# 战斗事件/指令契约、2.5D 相机与 2D 纸片人 Billboard、重入安全 `CombatBridge`、对象池投射物、3 职业注册表普攻、占位敌人、单房锁门清怪循环、一键灰盒场景生成工具及 `CombatP1Tests`。
-- `2026-12-22`：完成 P0：搭建 4 个 `.asmdef`、纯 C# `Core/Data`（含 `SimpleJson` 与 `ConfigLoader`）、初始 3 份 JSON 配置、`AssetCatalog` 占位资源映射层及 EditMode 单元测试。
-- `2026-12-22`：定稿四层解耦架构（JSON 数据 / 纯 C# `Core` / 轻量 `AssetCatalog` / 3D地形+2D纸片人 `Runtime`）及商店高一阶重铸规则。
-- `2026-12-22`：将 `AGENTS.md` / `GEMINI.md` / `MODULES.md` 移至项目根目录，补齐 Unity 2021.3 环境信息、`.gitignore` 与 Unity 协作防踩坑规则。
+- `2026-12-25`：完成 V4 **M5 + 旧 P1–P5 代码彻底清理**：扩充内容池至 12 载体（6 武器+6 核心）/ 44 单字 / 20 绑定词组 / 16 法则 / 6 生态区；补全所有新法则补丁与新效果执行；新增每晚夜 Boss 局内自动存档 `V4RunSnapshotSerializer` 与 UI 存读档入口、50 分钟 6 区场景菜单与 `V4M5FullValidationTests`；清理 76 个废弃旧 P1–P5 脚本/配置/场景路径，代码库回归极简干净的 V4 架构。
+- `2026-12-25`：完成 V4 **M2 + M3 + M4**：大平原昼夜/BFS 连通毒圈/掉率引擎（`Core/V4/OpenWorld/`）与 `V4OpenWorldTests`；Runtime 对象池战斗、38m 流式营地大平原、4 个独立拆分 UI 及一键场景工具。
+- `2026-12-25`：完成 V4 **M0 + M1**：5 份 V4 JSON 配置与纯 C# `Core/V4/`（6 元素循环克制、五类栏位造句编译、12 格背包/绑定词组/清洗液、5 项硬上限安全阀、局内等级）及 `V4SentenceEngineTests`（含核裂变召唤与近似永久无敌 1000 帧压测）。
+- `2026-12-23`：完成 Art Pack 1 正式美术实装与 2.5D 动效/Shader 升级（11 张透明 Sprite、2 张石砖纹理、4 个 Built-in Shader、`SpriteBillboard` 程序化动效与 `ArtPack1Importer`）。
