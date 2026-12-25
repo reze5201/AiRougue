@@ -100,12 +100,20 @@ namespace AiRougue.Runtime.V4.App
         private string toastText;
         private float toastTimer;
 
+        private void Awake()
+        {
+            ResolveReferences();
+            LoadConfigOnly();
+            IsStartMenuOpen = true;
+        }
+
         private void Start()
         {
             ResolveReferences();
             LoadConfigOnly();
             IsStartMenuOpen = true;
             RefreshTimeScale();
+            Debug.Log("[AiRougue V4] 已进入开局菜单（场景模式=" + runMode + "），等待选择模式与武器。");
         }
 
         private void LoadConfigOnly()
