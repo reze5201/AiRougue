@@ -151,8 +151,9 @@ namespace AiRougue.Runtime.V4.Combat
             }
         }
 
-        public float ApplyIncomingEnemyDamage(float rawDamage, float now, bool isShatterSlam)
+        public float ApplyIncomingEnemyDamage(float rawDamage, float now, bool isShatterSlam, out bool dodgedByInvuln)
         {
+            dodgedByInvuln = false;
             if (!IsAlive || rawDamage <= 0f) return 0f;
 
             if (isShatterSlam && safetyGuard != null)
@@ -163,12 +164,24 @@ namespace AiRougue.Runtime.V4.Combat
             }
             else if (safetyGuard != null && safetyGuard.IsInvulnerableAt(now))
             {
+                dodgedByInvuln = true;
                 if (billboard != null) billboard.TriggerHitFlash(new Color(0.6f, 0.96f, 1f, 1f), 0.07f);
                 return 0f;
             }
 
             float finalDmg = rawDamage * (fragileRemaining > 0f ? (1f + fragileAmount) : 1f);
-            state.CurrentHp = Mathf.Max(0f, state.CurrentHp - finalDmg);
+            // 优先消耗护盾
+            if (state.CurrentShield > 0f)
+            {
+                float absorbed = Mathf.Min(state.CurrentShield, finalDmg);
+                state.CurrentShield -= absorbed;
+                finalDmg -= absorbed;
+            }
+
+            if (finalDmg > 0f)
+            {
+                state.CurrentHp = Mathf.Max(0f, state.CurrentHp - finalDmg);
+            }
             if (billboard != null) billboard.TriggerHitFlash(Color.red, 0.09f);
             if (cameraFollow != null) cameraFollow.AddShake(0.14f, 0.10f);
             return finalDmg;

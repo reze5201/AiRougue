@@ -33,9 +33,19 @@ namespace AiRougue.Runtime.V4.World
         private const float CampDeactivationRadius = 52f;
 
         private readonly List<V4CampRuntime> camps = new List<V4CampRuntime>(32);
+        private readonly List<Vector3> swampMireCenters = new List<Vector3>(8);
+        private readonly List<VolcanoFissure> volcanoFissures = new List<VolcanoFissure>(8);
         private readonly Dictionary<string, GameObject> poisonOverlayByRegion = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, GameObject> warnRingByRegion = new Dictionary<string, GameObject>();
         private GameObject worldRoot;
+
+        private sealed class VolcanoFissure
+        {
+            public Vector3 Center;
+            public float PhaseOffset;
+            public float LastDamageAt;
+            public Renderer VisualRenderer;
+        }
 
         public IReadOnlyList<V4CampRuntime> Camps { get { return camps; } }
 
@@ -46,6 +56,8 @@ namespace AiRougue.Runtime.V4.World
         {
             if (worldRoot != null) Object.Destroy(worldRoot);
             camps.Clear();
+            swampMireCenters.Clear();
+            volcanoFissures.Clear();
             poisonOverlayByRegion.Clear();
             warnRingByRegion.Clear();
 
@@ -163,6 +175,53 @@ namespace AiRougue.Runtime.V4.World
             }
         }
 
+        /// <summary>
+        /// 更新生态区特色环境机关：迷雾沼泽减速泥潭（-35% 移速）与焦土火山间歇地火（5.5s 周期预警→喷发）。
+        /// </summary>
+        public void UpdateBiomeHazards(Vector3 playerPos, float now, V4PlayerController player, out bool hitByVolcanoFire)
+        {
+            hitByVolcanoFire = false;
+            if (player == null || !player.IsAlive) return;
+
+            // 1. 迷雾沼泽减速泥潭（半径 5.5m）
+            for (int i = 0; i < swampMireCenters.Count; i++)
+            {
+                Vector3 d = playerPos - swampMireCenters[i];
+                if (d.x * d.x + d.z * d.z <= 5.5f * 5.5f)
+                {
+                    player.ApplySelfDebuff(V4CostType.Slow, 0.35f, 0.35f);
+                    break;
+                }
+            }
+
+            // 2. 焦土火山间歇地火（5.5s 周期：0~2.0s 休眠，2.0~4.0s 橙色预警，4.0~5.5s 喷发灼伤）
+            for (int i = 0; i < volcanoFissures.Count; i++)
+            {
+                VolcanoFissure f = volcanoFissures[i];
+                float cycle = (now + f.PhaseOffset) % 5.5f;
+                bool warning = cycle >= 2.0f && cycle < 4.0f;
+                bool erupting = cycle >= 4.0f;
+
+                if (f.VisualRenderer != null)
+                {
+                    if (erupting) f.VisualRenderer.material.color = new Color(1f, 0.25f, 0.08f, 0.78f);
+                    else if (warning) f.VisualRenderer.material.color = new Color(1f, 0.68f, 0.14f, 0.45f);
+                    else f.VisualRenderer.material.color = new Color(0.28f, 0.12f, 0.10f, 0.35f);
+                }
+
+                if (erupting && now - f.LastDamageAt >= 0.75f)
+                {
+                    Vector3 d = playerPos - f.Center;
+                    if (d.x * d.x + d.z * d.z <= 4.6f * 4.6f)
+                    {
+                        f.LastDamageAt = now;
+                        hitByVolcanoFire = true;
+                        AiRougue.Runtime.Combat.Visual.AnimatedShaderVfx.SpawnShockwave(f.Center, 4.5f, new Color(1f, 0.38f, 0.10f, 1f), 0.30f);
+                    }
+                }
+            }
+        }
+
         private void BuildBiomeRegion(V4RegionDef def, AssetCatalog catalog, System.Random rng)
         {
             GameObject regionGo = new GameObject("Region_" + def.Id);
@@ -246,6 +305,50 @@ namespace AiRougue.Runtime.V4.World
                 Center = new Vector3(def.CenterX, 0f, def.CenterZ - 16f),
                 IsEliteCamp = true
             });
+
+            // 生态特色环境机关：迷雾沼泽减速泥潭 / 焦土火山间歇地火
+            if (def.Id == "region_mist_swamp")
+            {
+                Vector3[] mireOffsets = { new Vector3(-12f, 0f, -6f), new Vector3(14f, 0f, -8f), new Vector3(-4f, 0f, 18f) };
+                for (int m = 0; m < mireOffsets.Length; m++)
+                {
+                    Vector3 worldPos = new Vector3(def.CenterX, 0f, def.CenterZ) + mireOffsets[m];
+                    swampMireCenters.Add(worldPos);
+                    GameObject mire = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    mire.name = "SwampSlowMire_" + m;
+                    mire.transform.SetParent(regionGo.transform, false);
+                    mire.transform.localPosition = new Vector3(mireOffsets[m].x, 0.04f, mireOffsets[m].z);
+                    mire.transform.localScale = new Vector3(11.0f, 0.02f, 11.0f);
+                    Object.Destroy(mire.GetComponent<Collider>());
+                    Material mm = new Material(unlit != null ? unlit : Shader.Find("Standard"));
+                    mm.color = new Color(0.20f, 0.44f, 0.24f, 0.55f);
+                    mire.GetComponent<Renderer>().sharedMaterial = mm;
+                }
+            }
+            else if (def.Id == "region_scorch_volcano")
+            {
+                Vector3[] fireOffsets = { new Vector3(-14f, 0f, -6f), new Vector3(14f, 0f, -4f), new Vector3(0f, 0f, 16f) };
+                for (int f = 0; f < fireOffsets.Length; f++)
+                {
+                    Vector3 worldPos = new Vector3(def.CenterX, 0f, def.CenterZ) + fireOffsets[f];
+                    GameObject fissure = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    fissure.name = "VolcanoFissure_" + f;
+                    fissure.transform.SetParent(regionGo.transform, false);
+                    fissure.transform.localPosition = new Vector3(fireOffsets[f].x, 0.05f, fireOffsets[f].z);
+                    fissure.transform.localScale = new Vector3(9.2f, 0.02f, 9.2f);
+                    Object.Destroy(fissure.GetComponent<Collider>());
+                    Material fm = new Material(unlit != null ? unlit : Shader.Find("Standard"));
+                    fm.color = new Color(0.32f, 0.14f, 0.10f, 0.42f);
+                    Renderer fr = fissure.GetComponent<Renderer>();
+                    fr.sharedMaterial = fm;
+                    volcanoFissures.Add(new VolcanoFissure
+                    {
+                        Center = worldPos,
+                        PhaseOffset = f * 1.8f,
+                        VisualRenderer = fr
+                    });
+                }
+            }
         }
 
         private void BuildPoiLandmark(V4PointOfInterest poi, AssetCatalog catalog)

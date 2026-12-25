@@ -76,6 +76,7 @@ namespace AiRougue.Core.V4.Engine
         public bool InvulnGranted;      // 仅对 RollWithInvuln 有效：false 表示被无敌双锁拦截，只保留翻滚位移
         public bool CanTriggerDeathEvent; // 溢出灵魂震荡为 false，防死循环
         public float MinionLifetime;
+        public int DeferredSummonCount; // 单帧 4 个限流后的延后生成数（下一帧队列消费，上限积压 8 个）
         public V4CostType DebuffCostType;
     }
 
@@ -303,6 +304,167 @@ namespace AiRougue.Core.V4.Engine
             inventory.TryAddExistingBoundGroup(phraseDef, defs, removed[0].OriginTrace, out added);
             V4CarrierCompiler.Compile(carrier);
             return true;
+        }
+
+        /// <summary>
+        /// 卸下单个非绑定词条回背包并立即重编译。
+        /// </summary>
+        public bool TryUnequipSingleAffixToBag(string carrierInstanceId, V4SlotCategory category, string runtimeId, out string error)
+        {
+            error = null;
+            V4CarrierInstance carrier = FindCarrier(carrierInstanceId);
+            if (carrier == null || string.IsNullOrEmpty(runtimeId))
+            {
+                error = "载体或词条 ID 无效";
+                return false;
+            }
+
+            List<V4EquippedAffix> list = GetCategoryList(carrier, category);
+            if (list == null)
+            {
+                error = "不支持的栏位类型";
+                return false;
+            }
+
+            int idx = -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].RuntimeId, runtimeId, StringComparison.Ordinal))
+                {
+                    idx = i;
+                    break;
+                }
+            }
+
+            if (idx < 0)
+            {
+                error = "载体上未找到该词条";
+                return false;
+            }
+
+            V4EquippedAffix target = list[idx];
+            if (!string.IsNullOrEmpty(target.BoundGroupId))
+            {
+                error = "强绑定词组请使用【整组卸下】";
+                return false;
+            }
+
+            if (inventory.FreeSlots < 1)
+            {
+                error = "背包已满(12/12)，无法卸下";
+                return false;
+            }
+
+            list.RemoveAt(idx);
+            V4BagEntry added;
+            inventory.TryAddSingleAffix(target.Def, target.OriginTrace, out added);
+            V4CarrierCompiler.Compile(carrier);
+            return true;
+        }
+
+        /// <summary>
+        /// 卸下单个自定义法则回背包并立即重编译。
+        /// </summary>
+        public bool TryUnequipLawToBag(string carrierInstanceId, string lawRuntimeId, out string error)
+        {
+            error = null;
+            V4CarrierInstance carrier = FindCarrier(carrierInstanceId);
+            if (carrier == null || string.IsNullOrEmpty(lawRuntimeId))
+            {
+                error = "载体或法则 ID 无效";
+                return false;
+            }
+
+            int idx = -1;
+            for (int i = 0; i < carrier.Laws.Count; i++)
+            {
+                if (string.Equals(carrier.Laws[i].RuntimeId, lawRuntimeId, StringComparison.Ordinal))
+                {
+                    idx = i;
+                    break;
+                }
+            }
+
+            if (idx < 0)
+            {
+                error = "载体上未找到该法则";
+                return false;
+            }
+
+            if (inventory.FreeSlots < 1)
+            {
+                error = "背包已满(12/12)，无法卸下法则";
+                return false;
+            }
+
+            V4EquippedLaw removed = carrier.Laws[idx];
+            carrier.Laws.RemoveAt(idx);
+            V4BagEntry added;
+            inventory.TryAddLaw(removed.Def, removed.OriginTrace, out added);
+            V4CarrierCompiler.Compile(carrier);
+            return true;
+        }
+
+        /// <summary>
+        /// 更换载体蓝图（武器换武器 / 核心技能换核心技能），超出新载体槽位的单字自动安全退回背包。
+        /// </summary>
+        public bool TryReplaceCarrierBlueprint(string carrierInstanceId, string newCarrierDefId, out string error)
+        {
+            error = null;
+            V4CarrierInstance carrier = FindCarrier(carrierInstanceId);
+            V4CarrierDef newDef;
+            if (carrier == null || !db.TryGetCarrier(newCarrierDefId, out newDef))
+            {
+                error = "载体或目标图纸不存在";
+                return false;
+            }
+
+            if (carrier.Def.CarrierType != newDef.CarrierType)
+            {
+                error = "武器与核心技能载体不可混换";
+                return false;
+            }
+
+            // 退回可能超槽的词条与法则
+            ReturnExcessAffixes(carrier.Triggers, newDef.TriggerSlots);
+            ReturnExcessAffixes(carrier.Effects, newDef.EffectSlots);
+            ReturnExcessAffixes(carrier.Multipliers, newDef.MultiplierSlots);
+            ReturnExcessAffixes(carrier.Costs, newDef.CostSlots);
+            while (carrier.Laws.Count > newDef.LawSlots)
+            {
+                V4EquippedLaw excessLaw = carrier.Laws[carrier.Laws.Count - 1];
+                carrier.Laws.RemoveAt(carrier.Laws.Count - 1);
+                V4BagEntry ignored;
+                inventory.TryAddLaw(excessLaw.Def, excessLaw.OriginTrace, out ignored);
+            }
+
+            carrier.Def = newDef;
+            V4CarrierCompiler.Compile(carrier);
+            RecordTrace(0f, carrier, "更换载体图纸 → " + newDef.Name, 0);
+            return true;
+        }
+
+        private void ReturnExcessAffixes(List<V4EquippedAffix> list, int maxAllowed)
+        {
+            while (list.Count > maxAllowed)
+            {
+                V4EquippedAffix item = list[list.Count - 1];
+                list.RemoveAt(list.Count - 1);
+                V4BagEntry ignored;
+                inventory.TryAddSingleAffix(item.Def, item.OriginTrace, out ignored);
+            }
+        }
+
+        private static List<V4EquippedAffix> GetCategoryList(V4CarrierInstance carrier, V4SlotCategory category)
+        {
+            switch (category)
+            {
+                case V4SlotCategory.Trigger: return carrier.Triggers;
+                case V4SlotCategory.Effect: return carrier.Effects;
+                case V4SlotCategory.Multiplier: return carrier.Multipliers;
+                case V4SlotCategory.Cost: return carrier.Costs;
+                default: return null;
+            }
         }
 
         public void ClearAllCarriersAndBag()
@@ -757,7 +919,7 @@ namespace AiRougue.Core.V4.Engine
                         ? plan.MinionDecayDurationSeconds
                         : (eff.SourceDef.SecondaryValue > 0f ? eff.SourceDef.SecondaryValue : 10f);
 
-                    if (allowedNow > 0)
+                    if (allowedNow > 0 || deferred > 0)
                     {
                         outCommands.Add(new V4ExecutionCommand
                         {
@@ -769,6 +931,7 @@ namespace AiRougue.Core.V4.Engine
                             PrimaryValue = allowedNow,
                             SecondaryValue = computedValue,
                             MinionLifetime = lifetime,
+                            DeferredSummonCount = deferred,
                             Element = eff.EffectiveElement
                         });
                     }

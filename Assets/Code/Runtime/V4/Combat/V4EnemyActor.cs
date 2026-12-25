@@ -48,8 +48,11 @@ namespace AiRougue.Runtime.V4.Combat
         private float bossPatternTimer;
         private float shatterWindupTimer;
         private bool isChargingShatter;
+        private bool isEnraged;
         private Vector3 shatterCenter;
         private GameObject shatterTelegraphGo;
+
+        public bool IsEnraged { get { return isEnraged; } }
 
         public void Activate(
             V4CombatPoolManager poolManager,
@@ -90,6 +93,7 @@ namespace AiRougue.Runtime.V4.Combat
             controlImmuneUntil = 0f;
             bossPatternTimer = 2.4f;
             isChargingShatter = false;
+            isEnraged = false;
             shatterWindupTimer = 0f;
             ClearShatterTelegraph();
 
@@ -210,7 +214,16 @@ namespace AiRougue.Runtime.V4.Combat
                 }
                 else if (manager != null)
                 {
-                    manager.DamagePlayerFromEnemy(attackDamage, ActorId, false);
+                    // 若附近有骨偶随从挡在近处，也会攻击随从从而触发 L_ALLY_HURT（痛觉共享律）
+                    V4SummonActor nearbySummon = manager.FindNearestSummon(transform.position, attackRange + 0.8f);
+                    if (nearbySummon != null)
+                    {
+                        nearbySummon.TakeDamage(attackDamage * 0.7f, ActorId);
+                    }
+                    else
+                    {
+                        manager.DamagePlayerFromEnemy(attackDamage, ActorId, false);
+                    }
                 }
             }
         }
@@ -277,12 +290,37 @@ namespace AiRougue.Runtime.V4.Combat
             }
         }
 
+        /// <summary>
+        /// 夜 Boss 超时未击杀触发狂暴（移速 +45%、攻速 +40%、伤害 +35%、绯红光环警示）。
+        /// </summary>
+        public void TriggerEnrage()
+        {
+            if (isEnraged || !IsAlive) return;
+            isEnraged = true;
+            moveSpeed *= 1.45f;
+            attackCooldown *= 0.68f;
+            attackDamage *= 1.35f;
+            if (billboard != null)
+            {
+                billboard.SetStatusTint(new Color(1f, 0.18f, 0.18f, 1f), 0.45f);
+            }
+        }
+
         public void TakeDamage(float amount, V4Element hitElement, bool isCrit, bool canTriggerDeathEvent = true)
         {
             if (!IsAlive || amount <= 0f) return;
+
+            // 结算 6 元素循环克制 / 同系共鸣，并通知 V4SentenceEngine 触发 T_ELEM_REACT
+            float elemMult = V4ElementUtil.ComputeElementMultiplier(hitElement, BiomeElement, PreStatusElement);
+            float finalDamage = amount * elemMult;
+            if (hitElement != V4Element.None && elemMult >= V4ElementUtil.ResonanceMultiplier - 0.01f && manager != null)
+            {
+                manager.NotifyElementReaction(this, hitElement);
+            }
+
             if (hitElement != V4Element.None) PreStatusElement = hitElement;
 
-            CurrentHp = Mathf.Max(0f, CurrentHp - amount);
+            CurrentHp = Mathf.Max(0f, CurrentHp - finalDamage);
             if (billboard != null) billboard.TriggerHitFlash(isCrit ? Color.yellow : Color.white, 0.08f);
 
             if (CurrentHp <= 0f)

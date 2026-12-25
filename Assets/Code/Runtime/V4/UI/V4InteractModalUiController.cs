@@ -13,6 +13,10 @@ namespace AiRougue.Runtime.V4.UI
     {
         [SerializeField] private V4PlainsRunManager runManager;
 
+        private V4RunMode selectedMode = V4RunMode.Mvp15Min;
+        private string selectedWeaponId = "carrier_twin_daggers";
+        private bool startMenuInitialized;
+
         private Texture2D darkBgTex;
         private Texture2D cardBgTex;
         private GUIStyle panelStyle;
@@ -28,8 +32,21 @@ namespace AiRougue.Runtime.V4.UI
 
         private void OnGUI()
         {
-            if (runManager == null || runManager.Session == null) return;
+            if (runManager == null) return;
             EnsureStyles();
+
+            if (runManager.IsStartMenuOpen)
+            {
+                if (!startMenuInitialized)
+                {
+                    selectedMode = runManager.ConfiguredRunMode;
+                    startMenuInitialized = true;
+                }
+                DrawStartMenu();
+                return;
+            }
+
+            if (runManager.Session == null) return;
 
             V4OpenWorldSession session = runManager.Session;
             if (session.Phase == V4DayPhase.Victory || session.Phase == V4DayPhase.Defeat)
@@ -50,10 +67,73 @@ namespace AiRougue.Runtime.V4.UI
             }
         }
 
+        private void DrawStartMenu()
+        {
+            float w = 780f;
+            float h = 520f;
+            float x = (Screen.width - w) * 0.5f;
+            float y = (Screen.height - h) * 0.5f;
+
+            GUI.Box(new Rect(x, y, w, h), GUIContent.none, panelStyle);
+            GUI.Label(new Rect(x + 24f, y + 20f, w - 48f, 34f),
+                "《AiRougue》V4 大平原生存 · 五类栏位造句肉鸽", titleStyle);
+            GUI.Label(new Rect(x + 24f, y + 58f, w - 48f, 48f),
+                "把词条嵌入武器与核心技能造句，借绑定词组、清洗液解绑与自定义法则构筑核裂变流派，在三天昼夜与毒圈缩圈中存活至终局！",
+                bodyStyle);
+
+            GUI.Label(new Rect(x + 24f, y + 122f, w - 48f, 28f), "1. 选择单局节奏模式：", titleStyle);
+            if (GUI.Button(new Rect(x + 24f, y + 156f, 356f, 48f),
+                (selectedMode == V4RunMode.Mvp15Min ? "▶ " : "") + "15 分钟速测 MVP（3 生态区 · 2 天）", buttonStyle))
+            {
+                selectedMode = V4RunMode.Mvp15Min;
+            }
+            if (GUI.Button(new Rect(x + 398f, y + 156f, 358f, 48f),
+                (selectedMode == V4RunMode.Full50Min ? "▶ " : "") + "50 分钟完整版（6 生态区 · 3 天）", buttonStyle))
+            {
+                selectedMode = V4RunMode.Full50Min;
+            }
+
+            GUI.Label(new Rect(x + 24f, y + 224f, w - 48f, 28f), "2. 选择初始武器载体：", titleStyle);
+            if (GUI.Button(new Rect(x + 24f, y + 258f, 236f, 74f),
+                (selectedWeaponId == "carrier_twin_daggers" ? "▶ " : "") + "双生短刃\n(2扳机 · 高频近战)", buttonStyle))
+            {
+                selectedWeaponId = "carrier_twin_daggers";
+            }
+            if (GUI.Button(new Rect(x + 272f, y + 258f, 236f, 74f),
+                (selectedWeaponId == "carrier_starfall_bow" ? "▶ " : "") + "星陨长弓\n(2乘区 · 远程核爆)", buttonStyle))
+            {
+                selectedWeaponId = "carrier_starfall_bow";
+            }
+            if (GUI.Button(new Rect(x + 520f, y + 258f, 236f, 74f),
+                (selectedWeaponId == "carrier_abyss_staff" ? "▶ " : "") + "渊火法杖\n(顺序双效 · 自带法则槽)", buttonStyle))
+            {
+                selectedWeaponId = "carrier_abyss_staff";
+            }
+
+            if (GUI.Button(new Rect(x + 24f, y + 372f, 356f, 56f), "开始大平原生存！", buttonStyle))
+            {
+                runManager.StartNewRun(selectedMode, selectedWeaponId);
+                return;
+            }
+
+            GUI.enabled = runManager.HasAutoCheckpoint();
+            if (GUI.Button(new Rect(x + 398f, y + 372f, 358f, 56f),
+                runManager.HasAutoCheckpoint() ? "继续上次夜 Boss 局内存档" : "暂无夜 Boss 局内存档", buttonStyle))
+            {
+                runManager.TryLoadAutoCheckpoint();
+                return;
+            }
+            GUI.enabled = true;
+
+            GUI.Label(new Rect(x + 24f, y + 448f, w - 48f, 48f),
+                "局内快捷键：WASD 走位 | 左键攻击 | Q/Space 主动 | E 交互拾取 | Tab 造句工坊(暂停) | M 大地图(暂停)",
+                bodyStyle);
+        }
+
         private void DrawShopModal(V4OpenWorldSession session, V4ActiveShopModal shop)
         {
-            float w = 700f;
-            float h = 490f;
+            float w = 740f;
+            float h = 590f;
             float x = (Screen.width - w) * 0.5f;
             float y = (Screen.height - h) * 0.5f;
 
@@ -112,6 +192,25 @@ namespace AiRougue.Runtime.V4.UI
                 }
                 GUI.enabled = true;
                 cy += 86f;
+            }
+
+            // 载体图纸货架（支持获取全部 6 把武器与 6 个核心技能）
+            if (shop.BlueprintOffer != null)
+            {
+                V4CarrierDef bp = shop.BlueprintOffer;
+                GUI.Box(new Rect(x + 18f, cy, w - 36f, 80f), GUIContent.none, cardStyle);
+                string typeTag = bp.CarrierType == V4CarrierType.Weapon ? "武器图纸" : "核心图纸";
+                GUI.Label(new Rect(x + 28f, cy + 8f, w - 210f, 64f),
+                    string.Format("★ [{0}] {1} ({2}T/{3}E/{4}M/{5}C/{6}L)\n{7}",
+                        typeTag, bp.Name, bp.TriggerSlots, bp.EffectSlots, bp.MultiplierSlots, bp.CostSlots, bp.LawSlots, bp.Description),
+                    bodyStyle);
+                GUI.enabled = !shop.BlueprintSold && session.PlayerState.Gold >= shop.BlueprintPrice;
+                if (GUI.Button(new Rect(x + w - 168f, cy + 20f, 138f, 38f),
+                    shop.BlueprintSold ? "已换装" : "换装 (" + shop.BlueprintPrice + "金)", buttonStyle))
+                {
+                    runManager.TryBuyShopBlueprint();
+                }
+                GUI.enabled = true;
             }
         }
 

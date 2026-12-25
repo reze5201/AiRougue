@@ -53,6 +53,8 @@ namespace AiRougue.Core.V4.Engine
         public const int MaxFriendlyProjectiles = 120;
         public const int MaxDetonateSummonsPerCast = 10;
         public const int MaxEchoTargets = 5;
+        public const float ElementReactionIcdSeconds = 0.30f;
+        public const int MaxElementReactionsPerTargetPerSec = 3;
 
         private const int MaxInterceptLogCount = 128;
 
@@ -71,10 +73,11 @@ namespace AiRougue.Core.V4.Engine
         private float invulnEndTime = -100f;
         private float invulnLockoutUntil = -100f;
 
-        // 同帧友方受伤合并 + DOT 掉血最小间隔
+        // 同帧友方受伤合并 + DOT 掉血最小间隔 + 目标元素反应限流
         private int currentFrameIndex;
         private readonly Dictionary<string, int> lastAllyHurtFrameByCarrier = new Dictionary<string, int>(8, StringComparer.Ordinal);
         private readonly Dictionary<string, float> lastDotHpLossTimeByCarrier = new Dictionary<string, float>(8, StringComparer.Ordinal);
+        private readonly Dictionary<int, float> lastReactionTimeByTarget = new Dictionary<int, float>(32);
 
         // 单帧随从实例化限流
         private int spawnsThisFrame;
@@ -183,6 +186,27 @@ namespace AiRougue.Core.V4.Engine
             }
 
             lastDotHpLossTimeByCarrier[carrierId] = now;
+            return true;
+        }
+
+        /// <summary>
+        /// 元素反应内部冷却（0.30s，单目标每秒最多 3 次爆发，遵守 §4.3 硬上限）。
+        /// </summary>
+        public bool TryAllowElementReaction(int targetActorId, float now)
+        {
+            if (lastReactionTimeByTarget.Count > 512)
+            {
+                lastReactionTimeByTarget.Clear();
+            }
+
+            float lastTime;
+            if (lastReactionTimeByTarget.TryGetValue(targetActorId, out lastTime)
+                && (now - lastTime) < ElementReactionIcdSeconds - 0.0001f)
+            {
+                return false;
+            }
+
+            lastReactionTimeByTarget[targetActorId] = now;
             return true;
         }
 

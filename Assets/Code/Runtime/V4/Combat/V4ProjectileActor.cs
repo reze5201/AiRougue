@@ -128,7 +128,8 @@ namespace AiRougue.Runtime.V4.Combat
             }
             else
             {
-                if (manager.CheckEnemyProjectileHitPlayer(transform.position, hitRadius, damage, SourceActorId))
+                if (manager.CheckEnemyProjectileHitSummon(transform.position, hitRadius, damage, SourceActorId)
+                    || manager.CheckEnemyProjectileHitPlayer(transform.position, hitRadius, damage, SourceActorId))
                 {
                     Recycle();
                     return;

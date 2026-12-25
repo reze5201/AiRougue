@@ -30,7 +30,7 @@ namespace AiRougue.Runtime.V4.UI
 
         private void OnGUI()
         {
-            if (runManager == null || runManager.Session == null)
+            if (runManager == null || runManager.IsStartMenuOpen || runManager.Session == null)
             {
                 if (runManager != null && !string.IsNullOrEmpty(runManager.LoadError))
                 {
@@ -85,6 +85,13 @@ namespace AiRougue.Runtime.V4.UI
             {
                 GUI.Label(new Rect(x + 14f, 74f, w - 28f, 26f), "警告：处于毒雾淘汰区！持续掉血（无视无敌帧），按 M 查看安全区！", warnStyle);
             }
+            else if (runManager.AltarChallengeRemaining > 0)
+            {
+                GUI.Box(new Rect(x, 90f, w, 34f), GUIContent.none, boxStyle);
+                GUI.Label(new Rect(x + 14f, 94f, w - 28f, 26f),
+                    "★ 法则祭坛高危试炼进行中 — 剩余祭坛守卫：" + runManager.AltarChallengeRemaining + "（全灭后解锁 3 选 1 法则）",
+                    warnStyle);
+            }
         }
 
         private void DrawActiveBossBar(V4EnemyActor boss)
@@ -92,11 +99,12 @@ namespace AiRougue.Runtime.V4.UI
             if (boss == null || !boss.IsAlive) return;
             float w = 580f;
             float x = (Screen.width - w) * 0.5f;
-            float y = 122f;
+            float y = 128f;
             GUI.Box(new Rect(x, y, w, 54f), GUIContent.none, boxStyle);
+            string rage = boss.IsEnraged ? " [狂暴中!]" : string.Empty;
             GUI.Label(new Rect(x + 12f, y + 6f, w - 24f, 24f),
-                boss.DisplayName + " [" + boss.BiomeElement + "]  HP: " + Mathf.CeilToInt(boss.CurrentHp) + " / " + Mathf.CeilToInt(boss.MaxHp),
-                titleStyle);
+                boss.DisplayName + rage + " [" + boss.BiomeElement + "]  HP: " + Mathf.CeilToInt(boss.CurrentHp) + " / " + Mathf.CeilToInt(boss.MaxHp),
+                boss.IsEnraged ? warnStyle : titleStyle);
 
             float ratio = Mathf.Clamp01(boss.CurrentHp / Mathf.Max(1f, boss.MaxHp));
             Color prev = GUI.color;

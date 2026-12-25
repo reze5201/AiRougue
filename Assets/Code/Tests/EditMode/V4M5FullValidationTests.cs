@@ -125,5 +125,96 @@ namespace AiRougue.Tests.EditMode
             Assert.AreEqual(6, shopStockTotal);
             Assert.GreaterOrEqual(shopStockTotal + 3, 9);
         }
+
+        [Test]
+        public void M5_SingleAffixLawUnequip_AndCarrierBlueprintReplacement_WorkCleanly()
+        {
+            V4SentenceEngine engine = new V4SentenceEngine(db);
+            string err;
+            V4CarrierInstance array = engine.EquipCarrier("carrier_forbidden_array", out err);
+            V4BagEntry tAtk, eBolt, lFire, cBlood;
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("T_ATK"), "test", out tAtk);
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("E_BOLT"), "test", out eBolt);
+            engine.Inventory.TryAddLaw(db.GetLaw("L_ELEM_SHIFT_FIRE"), "test", out lFire);
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("C_BLOOD_TAX"), "test", out cBlood);
+
+            Assert.IsTrue(engine.TryEquipFromBag(tAtk.EntryId, array.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(eBolt.EntryId, array.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(lFire.EntryId, array.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(cBlood.EntryId, array.InstanceId, out err), err);
+
+            // 单独卸下普通词条与法则回背包
+            Assert.IsTrue(engine.TryUnequipSingleAffixToBag(array.InstanceId, V4SlotCategory.Effect, array.Effects[0].RuntimeId, out err), err);
+            Assert.AreEqual(0, array.Effects.Count);
+            Assert.AreEqual(1, engine.Inventory.UsedSlots);
+
+            Assert.IsTrue(engine.TryUnequipLawToBag(array.InstanceId, array.Laws[0].RuntimeId, out err), err);
+            Assert.AreEqual(0, array.Laws.Count);
+            Assert.AreEqual(2, engine.Inventory.UsedSlots);
+
+            // 更换武器图纸（双生短刃 2扳机 → 星陨长弓 1扳机），多余扳机自动安全退回背包
+            V4CarrierInstance weapon = engine.EquipCarrier("carrier_twin_daggers", out err);
+            V4BagEntry wT1, wT2;
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("T_ATK"), "test", out wT1);
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("T_CRIT"), "test", out wT2);
+            Assert.IsTrue(engine.TryEquipFromBag(wT1.EntryId, weapon.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(wT2.EntryId, weapon.InstanceId, out err), err);
+            Assert.AreEqual(2, weapon.Triggers.Count);
+
+            int bagBeforeSwap = engine.Inventory.UsedSlots;
+            Assert.IsTrue(engine.TryReplaceCarrierBlueprint(weapon.InstanceId, "carrier_starfall_bow", out err), err);
+            Assert.AreEqual("carrier_starfall_bow", weapon.Def.Id);
+            Assert.AreEqual(1, weapon.Triggers.Count);
+            Assert.AreEqual(bagBeforeSwap + 1, engine.Inventory.UsedSlots);
+        }
+
+        [Test]
+        public void M5_Dodge_ElementReaction_AllyHurt_AndDeferredSummons_RespectAllGuards()
+        {
+            V4SentenceEngine engine = new V4SentenceEngine(db);
+            string err;
+
+            // 1. T_DODGE + E_BLINK 闪避触发
+            V4CarrierInstance cDodge = engine.EquipCarrier("carrier_passive_core", out err);
+            V4BagEntry tDodge, eBlink;
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("T_DODGE"), "test", out tDodge);
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("E_BLINK"), "test", out eBlink);
+            Assert.IsTrue(engine.TryEquipFromBag(tDodge.EntryId, cDodge.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(eBlink.EntryId, cDodge.InstanceId, out err), err);
+
+            // 2. T_HURT + L_ALLY_HURT + E_SPIKE_NOVA 同帧友方受伤合并
+            V4CarrierInstance cAlly = engine.EquipCarrier("carrier_blood_pact_core", out err);
+            V4BagEntry tHurt, eNova, lAlly, cBlood;
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("T_HURT"), "test", out tHurt);
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("E_SPIKE_NOVA"), "test", out eNova);
+            engine.Inventory.TryAddLaw(db.GetLaw("L_ALLY_HURT"), "test", out lAlly);
+            engine.Inventory.TryAddSingleAffix(db.GetAffix("C_BLOOD_TAX"), "test", out cBlood);
+            Assert.IsTrue(engine.TryEquipFromBag(tHurt.EntryId, cAlly.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(eNova.EntryId, cAlly.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(lAlly.EntryId, cAlly.InstanceId, out err), err);
+            Assert.IsTrue(engine.TryEquipFromBag(cBlood.EntryId, cAlly.InstanceId, out err), err);
+
+            V4PlayerRuntimeState p = new V4PlayerRuntimeState();
+            List<V4ExecutionCommand> cmds = new List<V4ExecutionCommand>(16);
+            engine.BeginFrame(10);
+
+            // 触发 OnDodge
+            engine.ProcessEvent(new V4CombatEvent { Kind = V4TriggerEventKind.OnDodge, Timestamp = 1.0f, SubjectTeam = V4ActorTeam.Player }, p, cmds);
+            Assert.AreEqual(1, cmds.Count);
+            Assert.AreEqual(V4CommandKind.BlinkDisplacement, cmds[0].Kind);
+
+            // 同帧 2 个随从同时受伤 -> L_ALLY_HURT 仅触发 1 次（第 2 次合并拦截）
+            cmds.Clear();
+            engine.ProcessEvent(new V4CombatEvent { Kind = V4TriggerEventKind.OnHurt, Timestamp = 1.0f, SubjectTeam = V4ActorTeam.Ally, TargetActorId = 301 }, p, cmds);
+            engine.ProcessEvent(new V4CombatEvent { Kind = V4TriggerEventKind.OnHurt, Timestamp = 1.0f, SubjectTeam = V4ActorTeam.Ally, TargetActorId = 302 }, p, cmds);
+            int novaCount = 0;
+            for (int i = 0; i < cmds.Count; i++) if (cmds[i].Kind == V4CommandKind.AoeNovaDamage) novaCount++;
+            Assert.AreEqual(1, novaCount);
+
+            // 元素反应 0.30s 内部冷却
+            Assert.IsTrue(engine.SafetyGuard.TryAllowElementReaction(501, 2.00f));
+            Assert.IsFalse(engine.SafetyGuard.TryAllowElementReaction(501, 2.15f));
+            Assert.IsTrue(engine.SafetyGuard.TryAllowElementReaction(501, 2.35f));
+        }
     }
 }

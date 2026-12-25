@@ -26,6 +26,9 @@ namespace AiRougue.Runtime.V4.App
         public string RegionId;
         public string RegionName;
         public readonly List<V4AffixDef> Affixes = new List<V4AffixDef>(4);
+        public V4CarrierDef BlueprintOffer;
+        public int BlueprintPrice;
+        public bool BlueprintSold;
     }
 
     /// <summary>
@@ -45,13 +48,26 @@ namespace AiRougue.Runtime.V4.App
         private V4OpenWorldSession session;
         private readonly V4PlainsWorldBuilder worldBuilder = new V4PlainsWorldBuilder();
         private readonly List<V4ExecutionCommand> commandBuffer = new List<V4ExecutionCommand>(64);
+        private readonly Queue<DeferredSummonRequest> deferredSummonQueue = new Queue<DeferredSummonRequest>(V4SafetyGuard.MaxSummonQueueBacklog);
         private System.Random lootRng;
 
         private V4EnemyActor activeBossActor;
+        private V4PointOfInterest activeAltarChallengePoi;
+        private string activeAltarCampId;
+        private int altarChallengeRemaining;
         private float poisonTickTimer;
         private float streamCheckTimer;
 
+        private struct DeferredSummonRequest
+        {
+            public string CarrierInstanceId;
+            public Vector3 Position;
+            public float Lifetime;
+            public float Damage;
+        }
+
         // UI 模态开关（任一打开时 Time.timeScale = 0 并冻结昼夜倒计时）
+        public bool IsStartMenuOpen { get; private set; }
         public bool IsWorkshopOpen { get; private set; }
         public bool IsWorldMapOpen { get; private set; }
         public V4ActiveShopModal ActiveShop { get; private set; }
@@ -59,6 +75,8 @@ namespace AiRougue.Runtime.V4.App
         public string NearbyInteractPrompt { get; private set; }
         public string ToastMessage { get { return toastTimer > 0f ? toastText : null; } }
         public string LoadError { get; private set; }
+        public int AltarChallengeRemaining { get { return altarChallengeRemaining; } }
+        public V4RunMode ConfiguredRunMode { get { return runMode; } }
 
         public V4ConfigDatabase ConfigDb { get { return configDb; } }
         public V4OpenWorldSession Session { get { return session; } }
@@ -70,7 +88,8 @@ namespace AiRougue.Runtime.V4.App
         {
             get
             {
-                return IsWorkshopOpen
+                return IsStartMenuOpen
+                    || IsWorkshopOpen
                     || IsWorldMapOpen
                     || ActiveShop != null
                     || PendingLawOffer != null
@@ -83,16 +102,15 @@ namespace AiRougue.Runtime.V4.App
 
         private void Start()
         {
-            StartNewRun(runMode);
+            ResolveReferences();
+            LoadConfigOnly();
+            IsStartMenuOpen = true;
+            RefreshTimeScale();
         }
 
-        public void StartNewRun(V4RunMode mode)
+        private void LoadConfigOnly()
         {
-            runMode = mode;
-            ResolveReferences();
-            CloseAllModals();
-            activeBossActor = null;
-
+            if (configDb != null) return;
             string v4Dir = Path.Combine(Application.streamingAssetsPath, "Config", "V4");
             try
             {
@@ -102,13 +120,36 @@ namespace AiRougue.Runtime.V4.App
             {
                 LoadError = "V4 配置加载失败: " + ex.Message;
                 Debug.LogError(LoadError);
-                return;
             }
+        }
+
+        public void StartNewRun(V4RunMode mode, string starterWeaponId = "carrier_twin_daggers")
+        {
+            runMode = mode;
+            ResolveReferences();
+            LoadConfigOnly();
+            if (configDb == null) return;
+
+            IsStartMenuOpen = false;
+            CloseAllModals();
+            activeBossActor = null;
+            activeAltarChallengePoi = null;
+            activeAltarCampId = null;
+            altarChallengeRemaining = 0;
+            deferredSummonQueue.Clear();
 
             int seed = Environment.TickCount;
             lootRng = new System.Random(seed + 13);
             session = new V4OpenWorldSession(configDb, mode, seed);
             session.InitializeDefaultLoadout();
+
+            // 若玩家在开局界面选了其他初始武器，直接切换武器图纸
+            V4CarrierInstance defaultWeapon = FindEquippedWeapon();
+            if (defaultWeapon != null && !string.IsNullOrEmpty(starterWeaponId) && defaultWeapon.Def.Id != starterWeaponId)
+            {
+                string swapErr;
+                session.Engine.TryReplaceCarrierBlueprint(defaultWeapon.InstanceId, starterWeaponId, out swapErr);
+            }
 
             session.OnPhaseChanged += HandlePhaseChanged;
             session.OnShrinkWarningIssued += HandleShrinkWarning;
@@ -140,6 +181,8 @@ namespace AiRougue.Runtime.V4.App
             {
                 combatPool.OnEnemyDied -= HandleEnemyDied;
                 combatPool.OnSummonDied -= HandleSummonDied;
+                combatPool.OnSummonDamaged -= HandleSummonDamaged;
+                combatPool.OnElementReactionTriggered -= HandleElementReactionTriggered;
                 combatPool.OnPrimaryWeaponProjectileHit -= HandlePrimaryWeaponProjectileHit;
                 combatPool.OnPlayerDamagedByEnemy -= HandlePlayerDamagedByEnemy;
                 combatPool.OnPlayerHitByBossShatter -= HandlePlayerHitByBossShatter;
@@ -147,12 +190,14 @@ namespace AiRougue.Runtime.V4.App
                 combatPool.Initialize(player, assetCatalog);
                 combatPool.OnEnemyDied += HandleEnemyDied;
                 combatPool.OnSummonDied += HandleSummonDied;
+                combatPool.OnSummonDamaged += HandleSummonDamaged;
+                combatPool.OnElementReactionTriggered += HandleElementReactionTriggered;
                 combatPool.OnPrimaryWeaponProjectileHit += HandlePrimaryWeaponProjectileHit;
                 combatPool.OnPlayerDamagedByEnemy += HandlePlayerDamagedByEnemy;
                 combatPool.OnPlayerHitByBossShatter += HandlePlayerHitByBossShatter;
             }
 
-            ShowToast("V4 大平原生存已开始！按 [Tab] 造句工坊 / [M] 大地图 / [F8] 发放测试词条包", 4.5f);
+            ShowToast("V4 大平原生存已开始！按 [Tab] 造句工坊 / [M] 大地图 / [F8] 测试补给包", 4.5f);
             RefreshTimeScale();
         }
 
@@ -172,6 +217,29 @@ namespace AiRougue.Runtime.V4.App
             float dt = Time.deltaTime;
             session.Engine.BeginFrame(Time.frameCount);
             session.Tick(dt, false);
+
+            // 消费上一帧因单帧 4 个上限被延后的随从生成队列
+            DrainDeferredSummonQueue();
+
+            // 夜 Boss 超时未击杀触发狂暴（§6.3）
+            if (session.Phase == V4DayPhase.NightBoss && session.PhaseTimeRemaining <= 0f
+                && activeBossActor != null && activeBossActor.IsAlive && !activeBossActor.IsEnraged)
+            {
+                activeBossActor.TriggerEnrage();
+                ShowToast("警告：暗夜超时！夜 Boss 已进入【狂暴】状态（移速/攻速/伤害大幅提升）！", 4.0f);
+            }
+
+            // 生态区环境机关（迷雾沼泽减速泥潭 + 焦土火山间歇地火）
+            if (player != null)
+            {
+                bool hitVolcano;
+                worldBuilder.UpdateBiomeHazards(player.transform.position, Time.time, player, out hitVolcano);
+                if (hitVolcano)
+                {
+                    HandlePlayerDamagedByEnemy(14f, 0, false);
+                    ShowToast("被焦土火山间歇地火灼伤！", 1.5f);
+                }
+            }
 
             // 营地流式刷新（每 0.25s 检查一次）
             streamCheckTimer -= dt;
@@ -257,33 +325,70 @@ namespace AiRougue.Runtime.V4.App
             RefreshTimeScale();
         }
 
-        /// <summary>
-        /// MVP 测试辅助：在双生短刃与星陨长弓之间切换主武器载体，并将已装备词条回收到背包。
-        /// </summary>
+        public bool TryBuyShopBlueprint()
+        {
+            if (ActiveShop == null || ActiveShop.BlueprintOffer == null || ActiveShop.BlueprintSold || session == null)
+            {
+                return false;
+            }
+
+            if (session.PlayerState.Gold < ActiveShop.BlueprintPrice)
+            {
+                ShowToast("金币不足（需要 " + ActiveShop.BlueprintPrice + " 金）", 2.0f);
+                return false;
+            }
+
+            V4CarrierDef bp = ActiveShop.BlueprintOffer;
+            V4CarrierInstance target = null;
+            for (int i = 0; i < session.Engine.Carriers.Count; i++)
+            {
+                if (session.Engine.Carriers[i].Def.CarrierType == bp.CarrierType)
+                {
+                    target = session.Engine.Carriers[i];
+                    break;
+                }
+            }
+
+            if (target == null)
+            {
+                string err;
+                session.Engine.EquipCarrier(bp.Id, out err);
+            }
+            else
+            {
+                string err;
+                if (!session.Engine.TryReplaceCarrierBlueprint(target.InstanceId, bp.Id, out err))
+                {
+                    ShowToast(err, 2.2f);
+                    return false;
+                }
+            }
+
+            session.PlayerState.Gold -= ActiveShop.BlueprintPrice;
+            ActiveShop.BlueprintSold = true;
+            if (bp.CarrierType == V4CarrierType.Weapon && player != null)
+            {
+                player.SetWeaponCarrier(FindEquippedWeapon());
+            }
+
+            ShowToast("已换装载体图纸：" + bp.Name + "（超出槽位词条已安全退回背包）", 2.8f);
+            return true;
+        }
+
         public void SwapWeaponCarrierForMvp(string newWeaponCarrierId)
         {
             if (session == null || configDb == null) return;
-            V4CarrierDef newDef;
-            if (!configDb.TryGetCarrier(newWeaponCarrierId, out newDef) || newDef.CarrierType != V4CarrierType.Weapon) return;
-
             V4CarrierInstance curWeapon = FindEquippedWeapon();
-            if (curWeapon != null && curWeapon.Def.Id == newWeaponCarrierId)
+            if (curWeapon == null) return;
+            string err;
+            if (session.Engine.TryReplaceCarrierBlueprint(curWeapon.InstanceId, newWeaponCarrierId, out err))
             {
-                ShowToast("当前已装备 " + newDef.Name, 1.5f);
-                return;
-            }
-
-            if (curWeapon != null)
-            {
-                curWeapon.Def = newDef;
-                curWeapon.Triggers.Clear();
-                curWeapon.Effects.Clear();
-                curWeapon.Multipliers.Clear();
-                curWeapon.Costs.Clear();
-                curWeapon.Laws.Clear();
-                V4CarrierCompiler.Compile(curWeapon);
                 if (player != null) player.SetWeaponCarrier(curWeapon);
-                ShowToast("已切换武器载体为：" + newDef.Name + "（请从右侧背包装配词条）", 2.6f);
+                ShowToast("已切换武器载体为：" + curWeapon.Def.Name + "（超槽词条已退回背包）", 2.4f);
+            }
+            else
+            {
+                ShowToast(err, 2.2f);
             }
         }
 
@@ -309,11 +414,14 @@ namespace AiRougue.Runtime.V4.App
 
         public bool TryLoadAutoCheckpoint()
         {
+            LoadConfigOnly();
             string path = GetAutoSavePath();
             if (!File.Exists(path) || configDb == null) return false;
             try
             {
+                IsStartMenuOpen = false;
                 string json = File.ReadAllText(path, System.Text.Encoding.UTF8);
+                lootRng = new System.Random(Environment.TickCount + 19);
                 session = V4RunSnapshotSerializer.DeserializeFromJson(json, configDb, Environment.TickCount);
                 session.OnPhaseChanged += HandlePhaseChanged;
                 session.OnShrinkWarningIssued += HandleShrinkWarning;
@@ -323,8 +431,33 @@ namespace AiRougue.Runtime.V4.App
                 worldBuilder.SyncPoisonOverlays(session);
                 if (player != null)
                 {
+                    player.OnDisplacementStep -= HandlePlayerDisplacement;
+                    player.OnPrimaryAttack -= HandlePlayerPrimaryAttack;
+                    player.OnActiveSkillPressed -= HandlePlayerActiveSkill;
                     player.Initialize(session.PlayerState, session.Engine.SafetyGuard, FindEquippedWeapon(), assetCatalog, cameraFollow);
                     player.TeleportTo(new Vector3(session.PlayerState.Position.X, 0f, session.PlayerState.Position.Z));
+                    player.OnDisplacementStep += HandlePlayerDisplacement;
+                    player.OnPrimaryAttack += HandlePlayerPrimaryAttack;
+                    player.OnActiveSkillPressed += HandlePlayerActiveSkill;
+                }
+
+                if (combatPool != null)
+                {
+                    combatPool.OnEnemyDied -= HandleEnemyDied;
+                    combatPool.OnSummonDied -= HandleSummonDied;
+                    combatPool.OnSummonDamaged -= HandleSummonDamaged;
+                    combatPool.OnElementReactionTriggered -= HandleElementReactionTriggered;
+                    combatPool.OnPrimaryWeaponProjectileHit -= HandlePrimaryWeaponProjectileHit;
+                    combatPool.OnPlayerDamagedByEnemy -= HandlePlayerDamagedByEnemy;
+                    combatPool.OnPlayerHitByBossShatter -= HandlePlayerHitByBossShatter;
+                    combatPool.Initialize(player, assetCatalog);
+                    combatPool.OnEnemyDied += HandleEnemyDied;
+                    combatPool.OnSummonDied += HandleSummonDied;
+                    combatPool.OnSummonDamaged += HandleSummonDamaged;
+                    combatPool.OnElementReactionTriggered += HandleElementReactionTriggered;
+                    combatPool.OnPrimaryWeaponProjectileHit += HandlePrimaryWeaponProjectileHit;
+                    combatPool.OnPlayerDamagedByEnemy += HandlePlayerDamagedByEnemy;
+                    combatPool.OnPlayerHitByBossShatter += HandlePlayerHitByBossShatter;
                 }
 
                 CloseAllModals();
@@ -560,7 +693,25 @@ namespace AiRougue.Runtime.V4.App
             if (enemy == null || session == null) return;
             if (!string.IsNullOrEmpty(enemy.CampId))
             {
-                worldBuilder.NotifyCampEnemyKilled(enemy.CampId, Time.time);
+                if (!string.IsNullOrEmpty(activeAltarCampId) && enemy.CampId == activeAltarCampId)
+                {
+                    altarChallengeRemaining = Mathf.Max(0, altarChallengeRemaining - 1);
+                    if (altarChallengeRemaining == 0 && activeAltarChallengePoi != null)
+                    {
+                        activeAltarChallengePoi.IsCompleted = true;
+                        V4RegionRuntimeState regAltar = session.RingPlanner.GetRegionState(activeAltarChallengePoi.RegionId);
+                        if (regAltar != null) regAltar.AltarCompleted = true;
+                        string altarTitle = activeAltarChallengePoi.Label + " 试炼通过 — 3 选 1 自定义法则";
+                        string altarLabel = activeAltarChallengePoi.Label;
+                        activeAltarChallengePoi = null;
+                        activeAltarCampId = null;
+                        OpenLawOffer(altarTitle, altarLabel, session.CurrentDay >= 2);
+                    }
+                }
+                else
+                {
+                    worldBuilder.NotifyCampEnemyKilled(enemy.CampId, Time.time);
+                }
             }
 
             int xp = enemy.Tier == V4EnemyTier.Normal ? 14 : (enemy.Tier == V4EnemyTier.Elite ? 45 : 120);
@@ -643,10 +794,75 @@ namespace AiRougue.Runtime.V4.App
             }
         }
 
+        private void HandleSummonDamaged(V4SummonActor summon, float damage, int sourceActorId)
+        {
+            if (summon == null || session == null) return;
+            commandBuffer.Clear();
+            session.Engine.ProcessEvent(new V4CombatEvent
+            {
+                Kind = V4TriggerEventKind.OnHurt,
+                Timestamp = Time.time,
+                SourceActorId = sourceActorId,
+                TargetActorId = summon.ActorId,
+                SubjectTeam = V4ActorTeam.Ally,
+                OriginPosition = session.PlayerState.Position,
+                TargetPosition = new Vec3(summon.transform.position.x, 0f, summon.transform.position.z),
+                Value = damage,
+                HitTargetCount = 1,
+                ChainDepth = 0
+            }, session.PlayerState, commandBuffer);
+            ExecuteCommands(commandBuffer);
+        }
+
+        private void HandleElementReactionTriggered(V4EnemyActor enemy, V4Element hitElement)
+        {
+            if (enemy == null || session == null) return;
+            if (!session.Engine.SafetyGuard.TryAllowElementReaction(enemy.ActorId, Time.time)) return;
+
+            AnimatedShaderVfx.SpawnShockwave(enemy.transform.position, 2.2f, GetElementColor(hitElement), 0.22f);
+            commandBuffer.Clear();
+            session.Engine.ProcessEvent(new V4CombatEvent
+            {
+                Kind = V4TriggerEventKind.OnElementReaction,
+                Timestamp = Time.time,
+                SourceActorId = session.PlayerState.PlayerActorId,
+                TargetActorId = enemy.ActorId,
+                SubjectTeam = V4ActorTeam.Enemy,
+                OriginPosition = session.PlayerState.Position,
+                TargetPosition = new Vec3(enemy.transform.position.x, 0f, enemy.transform.position.z),
+                TargetBiomeElement = enemy.BiomeElement,
+                TargetPreStatusElement = hitElement,
+                HitTargetCount = 1,
+                ChainDepth = 0
+            }, session.PlayerState, commandBuffer);
+            ExecuteCommands(commandBuffer);
+        }
+
         private void HandlePlayerDamagedByEnemy(float rawDamage, int sourceActorId, bool isShatter)
         {
             if (player == null || session == null) return;
-            float applied = player.ApplyIncomingEnemyDamage(rawDamage, Time.time, isShatter);
+            bool dodgedByInvuln;
+            float applied = player.ApplyIncomingEnemyDamage(rawDamage, Time.time, isShatter, out dodgedByInvuln);
+            if (dodgedByInvuln)
+            {
+                // 无敌帧成功规避伤害 → 派发 OnDodge 触发 T_DODGE
+                commandBuffer.Clear();
+                session.Engine.ProcessEvent(new V4CombatEvent
+                {
+                    Kind = V4TriggerEventKind.OnDodge,
+                    Timestamp = Time.time,
+                    SourceActorId = sourceActorId,
+                    TargetActorId = session.PlayerState.PlayerActorId,
+                    SubjectTeam = V4ActorTeam.Player,
+                    OriginPosition = session.PlayerState.Position,
+                    TargetPosition = session.PlayerState.Position,
+                    HitTargetCount = 1,
+                    ChainDepth = 0
+                }, session.PlayerState, commandBuffer);
+                ExecuteCommands(commandBuffer);
+                return;
+            }
+
             if (applied > 0f)
             {
                 CheckPlayerDeathOrRevive();
@@ -710,11 +926,23 @@ namespace AiRougue.Runtime.V4.App
                     }
                     case V4CommandKind.SpawnSummon:
                     {
-                        int count = Mathf.Max(1, Mathf.RoundToInt(c.PrimaryValue));
+                        int count = Mathf.RoundToInt(c.PrimaryValue);
                         for (int k = 0; k < count; k++)
                         {
                             Vector2 r = UnityEngine.Random.insideUnitCircle * 1.6f;
                             combatPool.SpawnSummon(c.CarrierInstanceId, new Vector3(c.Position.X + r.x, 0f, c.Position.Z + r.y), c.MinionLifetime, c.SecondaryValue);
+                        }
+
+                        // 单帧 4 个限流延后请求入队（上限积压 8 个，下一帧消费）
+                        for (int d = 0; d < c.DeferredSummonCount && deferredSummonQueue.Count < V4SafetyGuard.MaxSummonQueueBacklog; d++)
+                        {
+                            deferredSummonQueue.Enqueue(new DeferredSummonRequest
+                            {
+                                CarrierInstanceId = c.CarrierInstanceId,
+                                Position = new Vector3(c.Position.X, 0f, c.Position.Z),
+                                Lifetime = c.MinionLifetime,
+                                Damage = c.SecondaryValue
+                            });
                         }
                         break;
                     }
@@ -887,6 +1115,23 @@ namespace AiRougue.Runtime.V4.App
             }
         }
 
+        private void DrainDeferredSummonQueue()
+        {
+            if (deferredSummonQueue.Count == 0 || combatPool == null || session == null) return;
+            int attempts = Mathf.Min(V4SafetyGuard.MaxSummonSpawnsPerFrame, deferredSummonQueue.Count);
+            for (int i = 0; i < attempts; i++)
+            {
+                DeferredSummonRequest req = deferredSummonQueue.Dequeue();
+                int allowedNow, overflow, deferred;
+                session.Engine.SafetyGuard.AllocateSummonQuota(req.CarrierInstanceId, 1, Time.time, out allowedNow, out overflow, out deferred);
+                if (allowedNow > 0)
+                {
+                    Vector2 r = UnityEngine.Random.insideUnitCircle * 1.6f;
+                    combatPool.SpawnSummon(req.CarrierInstanceId, req.Position + new Vector3(r.x, 0f, r.y), req.Lifetime, req.Damage);
+                }
+            }
+        }
+
         private void OpenShop(string regionId)
         {
             V4RegionRuntimeState reg = session.RingPlanner.GetRegionState(regionId);
@@ -897,6 +1142,16 @@ namespace AiRougue.Runtime.V4.App
                 RegionName = reg.Def.Name
             };
             modal.Affixes.AddRange(session.DropTable.RollShopAffixes(reg.Def, 3, lootRng));
+
+            // 商店额外上架 1 张随机武器/核心载体图纸，让全部 12 载体均可在局内获取替换
+            if (configDb.CarrierList.Count > 0)
+            {
+                V4CarrierDef bp = configDb.CarrierList[lootRng.Next(configDb.CarrierList.Count)];
+                modal.BlueprintOffer = bp;
+                modal.BlueprintPrice = 110 + (int)bp.Rarity * 35;
+                modal.BlueprintSold = false;
+            }
+
             ActiveShop = modal;
             IsWorkshopOpen = false;
             IsWorldMapOpen = false;
@@ -905,8 +1160,34 @@ namespace AiRougue.Runtime.V4.App
 
         private void ActivateLawAltar(V4PointOfInterest poi)
         {
-            poi.IsCompleted = true;
-            OpenLawOffer(poi.Label + " — 3 选 1 自定义法则", poi.Label, session.CurrentDay >= 2);
+            if (activeAltarChallengePoi != null)
+            {
+                ShowToast("请先击败当前祭坛试炼守卫（剩余 " + altarChallengeRemaining + "）！", 2.2f);
+                return;
+            }
+
+            if (combatPool == null) return;
+            activeAltarChallengePoi = poi;
+            activeAltarCampId = "altar_challenge_" + poi.PoiId;
+            altarChallengeRemaining = 4;
+
+            V4RegionRuntimeState reg = session.RingPlanner.GetRegionState(poi.RegionId);
+            V4Element elem = reg != null ? reg.Def.BiomeElement : V4Element.Fire;
+            float scale = 1f + (session.CurrentDay - 1) * 0.5f;
+            Vector3 center = new Vector3(poi.Position.X, 0f, poi.Position.Z);
+
+            // 高危试炼：1 只祭坛精英守卫 + 3 只护卫，清完自动弹出稀有/传说自定义法则 3 选 1
+            combatPool.SpawnEnemy(V4EnemyTier.Elite, poi.RegionId, activeAltarCampId, "法则祭坛守卫", "boss_floor_1", elem,
+                210f * scale, 3.4f, 14f * scale, 2.2f, 1.2f, false, center + new Vector3(0f, 0f, 3.5f));
+            combatPool.SpawnEnemy(V4EnemyTier.Normal, poi.RegionId, activeAltarCampId, "祭坛侍从", "enemy_melee", elem,
+                60f * scale, 3.6f, 9f * scale, 1.5f, 1.1f, false, center + new Vector3(-3.5f, 0f, 1.5f));
+            combatPool.SpawnEnemy(V4EnemyTier.Normal, poi.RegionId, activeAltarCampId, "祭坛侍从", "enemy_ranged", elem,
+                50f * scale, 2.9f, 8f * scale, 7.5f, 1.55f, true, center + new Vector3(3.5f, 0f, 1.5f));
+            combatPool.SpawnEnemy(V4EnemyTier.Normal, poi.RegionId, activeAltarCampId, "祭坛侍从", "enemy_melee", elem,
+                60f * scale, 3.6f, 9f * scale, 1.5f, 1.1f, false, center + new Vector3(0f, 0f, -3.5f));
+
+            AnimatedShaderVfx.SpawnShockwave(center, 5.5f, new Color(1f, 0.78f, 0.20f, 1f), 0.35f);
+            ShowToast("法则祭坛高危试炼启动！击败 4 名守卫即可开启稀有/传说自定义法则 3 选 1！", 3.5f);
         }
 
         private void OpenLawOffer(string title, string source, bool preferLegendary)

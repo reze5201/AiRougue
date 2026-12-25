@@ -105,6 +105,18 @@ namespace AiRougue.Runtime.V4.Combat
             Die(true);
         }
 
+        public void TakeDamage(float damage, int sourceActorId)
+        {
+            if (!IsAlive || damage <= 0f) return;
+            currentHp = Mathf.Max(0f, currentHp - damage);
+            if (billboard != null) billboard.TriggerHitFlash(Color.red, 0.08f);
+            if (manager != null) manager.NotifySummonDamaged(this, damage, sourceActorId);
+            if (currentHp <= 0f)
+            {
+                Die(true);
+            }
+        }
+
         public void Die(bool emitDeathEvent)
         {
             if (!gameObject.activeSelf) return;

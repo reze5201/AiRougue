@@ -140,27 +140,62 @@ namespace AiRougue.Runtime.V4.UI
             string capLine = string.Format("规则复杂度负载：{0} / {1}（基础 {2} + 代价提供 {3}）",
                 plan.TotalComplexity, plan.AvailableCapacity, c.Def.BaseCapacity, plan.AvailableCapacity - c.Def.BaseCapacity);
             GUI.Label(new Rect(rect.x + 12f, rect.y + 40f, rect.width - 24f, 26f), capLine, plan.IsOverloaded ? warnStyle : normalStyle);
+
+            // 实时局部独立乘区公式预览（仅作用于本载体）
+            float scrollTop = 98f;
+            if (plan.Effects.Count > 0)
+            {
+                V4DamageBreakdown bd;
+                float est = plan.EvaluateEffectOutput(
+                    0,
+                    runManager.Session.PlayerState.LocalAdditiveBonus,
+                    engine.Leveling.Level,
+                    V4Element.Poison,
+                    V4Element.None,
+                    engine.SafetyGuard.TotalActiveSummons,
+                    out bd);
+                GUI.Label(new Rect(rect.x + 12f, rect.y + 66f, rect.width - 24f, 24f),
+                    string.Format("槽A公式预览：基础 {0:0.#} × 成长 {1:0.00} × 元素 {2:0.00} × 共鸣 {3:0.00} × 法则 {4:0.00} = {5:0.#}",
+                        bd.BaseEffectValue, bd.GrowthMultiplier, bd.ElementalMultiplier, bd.ResonanceMultiplier, bd.LawScaleFactor, est),
+                    lawDiffStyle);
+                scrollTop = 122f;
+            }
+
             if (plan.IsOverloaded)
             {
-                GUI.Label(new Rect(rect.x + 12f, rect.y + 66f, rect.width - 24f, 26f), "⚠ " + plan.ValidationError, warnStyle);
+                GUI.Label(new Rect(rect.x + 12f, rect.y + (scrollTop - 26f), rect.width - 24f, 26f), "⚠ " + plan.ValidationError, warnStyle);
+                scrollTop += 26f;
+            }
+
+            // 若装配了因果链式律 (L_CHAIN_LINK)，允许玩家直接点选指定链接的下一个载体
+            if (plan.SlotAChainEligible && engine.Carriers.Count > 1)
+            {
+                V4CarrierInstance linked = engine.FindCarrier(c.LinkedCarrierInstanceId);
+                string linkedName = linked != null ? linked.Def.Name : "未指定";
+                if (GUI.Button(new Rect(rect.x + 12f, rect.y + scrollTop - 4f, rect.width - 24f, 32f),
+                    "因果链目标载体：" + linkedName + "（点击切换）", buttonStyle))
+                {
+                    CycleLinkedCarrier(engine, c);
+                }
+                scrollTop += 36f;
             }
 
             slotScroll = GUI.BeginScrollView(
-                new Rect(rect.x + 8f, rect.y + 98f, rect.width - 16f, rect.height - 108f),
+                new Rect(rect.x + 8f, rect.y + scrollTop, rect.width - 16f, rect.height - scrollTop - 10f),
                 slotScroll,
-                new Rect(0f, 0f, rect.width - 38f, 880f));
+                new Rect(0f, 0f, rect.width - 38f, 920f));
 
             float sy = 6f;
-            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "1. 触发扳机 (上限 " + c.Def.TriggerSlots + ")", c, c.Triggers, engine);
-            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "2. 触发效果 (上限 " + c.Def.EffectSlots + ")", c, c.Effects, engine);
-            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "3. 独立乘区 [仅作用于本载体] (上限 " + c.Def.MultiplierSlots + ")", c, c.Multipliers, engine);
-            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "4. 限制与代价 (上限 " + c.Def.CostSlots + ")", c, c.Costs, engine);
+            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "1. 触发扳机 (上限 " + c.Def.TriggerSlots + ")", V4SlotCategory.Trigger, c, c.Triggers, engine);
+            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "2. 触发效果 (上限 " + c.Def.EffectSlots + ")", V4SlotCategory.Effect, c, c.Effects, engine);
+            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "3. 独立乘区 [仅作用于本载体] (上限 " + c.Def.MultiplierSlots + ")", V4SlotCategory.Multiplier, c, c.Multipliers, engine);
+            sy = DrawAffixCategoryBlock(sy, rect.width - 42f, "4. 限制与代价 (上限 " + c.Def.CostSlots + ")", V4SlotCategory.Cost, c, c.Costs, engine);
 
             GUI.Label(new Rect(6f, sy, rect.width - 48f, 26f), "5. 自定义法则 (上限 " + c.Def.LawSlots + ")", headerStyle);
             sy += 30f;
             if (c.Laws.Count == 0)
             {
-                GUI.Label(new Rect(14f, sy, rect.width - 54f, 24f), "(空槽 — 通过法则祭坛或夜 Boss 获取)", normalStyle);
+                GUI.Label(new Rect(14f, sy, rect.width - 54f, 24f), "(空槽 — 通过法则祭坛试炼或夜 Boss 获取)", normalStyle);
                 sy += 28f;
             }
             else
@@ -169,21 +204,52 @@ namespace AiRougue.Runtime.V4.UI
                 {
                     V4PatchTrace pt = plan.PatchTraces[i];
                     string overwritten = pt.WasOverwritten ? " [⚠已被 " + pt.OverwrittenByLawId + " 覆盖]" : " [生效]";
-                    GUI.Label(new Rect(12f, sy, rect.width - 50f, 48f),
+                    GUI.Label(new Rect(12f, sy, rect.width - 138f, 48f),
                         string.Format("★ {0} (P={1}): {2}  [{3} → {4}]{5}",
                             pt.LawName, pt.Priority, pt.PatchTarget, pt.BeforeValue, pt.AfterValue, overwritten),
                         pt.WasOverwritten ? warnStyle : lawDiffStyle);
-                    sy += 52f;
+                    if (i < c.Laws.Count)
+                    {
+                        if (GUI.Button(new Rect(rect.width - 120f, sy + 6f, 76f, 30f), "卸下", buttonStyle))
+                        {
+                            string err;
+                            if (!engine.TryUnequipLawToBag(c.InstanceId, c.Laws[i].RuntimeId, out err))
+                            {
+                                runManager.ShowToast(err, 2.2f);
+                            }
+                            break;
+                        }
+                    }
+                    sy += 54f;
                 }
             }
 
             GUI.EndScrollView();
         }
 
+        private static void CycleLinkedCarrier(V4SentenceEngine engine, V4CarrierInstance source)
+        {
+            List<V4CarrierInstance> others = new List<V4CarrierInstance>(3);
+            for (int i = 0; i < engine.Carriers.Count; i++)
+            {
+                if (engine.Carriers[i].InstanceId != source.InstanceId) others.Add(engine.Carriers[i]);
+            }
+            if (others.Count == 0) return;
+
+            int curIdx = -1;
+            for (int i = 0; i < others.Count; i++)
+            {
+                if (others[i].InstanceId == source.LinkedCarrierInstanceId) { curIdx = i; break; }
+            }
+            string nextId = others[(curIdx + 1) % others.Count].InstanceId;
+            engine.SetLinkedCarrier(source.InstanceId, nextId);
+        }
+
         private float DrawAffixCategoryBlock(
             float sy,
             float width,
             string title,
+            V4SlotCategory category,
             V4CarrierInstance carrier,
             List<V4EquippedAffix> list,
             V4SentenceEngine engine)
@@ -208,6 +274,18 @@ namespace AiRougue.Runtime.V4.UI
                     {
                         string err;
                         if (!engine.TryUnequipBoundGroupToBag(carrier.InstanceId, eq.BoundGroupId, out err))
+                        {
+                            runManager.ShowToast(err, 2.2f);
+                        }
+                        break;
+                    }
+                }
+                else
+                {
+                    if (GUI.Button(new Rect(width - 82f, sy + 2f, 78f, 30f), "卸下", buttonStyle))
+                    {
+                        string err;
+                        if (!engine.TryUnequipSingleAffixToBag(carrier.InstanceId, category, eq.RuntimeId, out err))
                         {
                             runManager.ShowToast(err, 2.2f);
                         }

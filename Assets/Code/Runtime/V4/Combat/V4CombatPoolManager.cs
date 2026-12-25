@@ -35,6 +35,8 @@ namespace AiRougue.Runtime.V4.Combat
 
         public event Action<V4EnemyActor, bool> OnEnemyDied;
         public event Action<V4SummonActor, bool> OnSummonDied;
+        public event Action<V4SummonActor, float, int> OnSummonDamaged;
+        public event Action<V4EnemyActor, V4Element> OnElementReactionTriggered;
         public event Action<V4EnemyActor, bool> OnPrimaryWeaponProjectileHit;
         public event Action<float, int, bool> OnPlayerDamagedByEnemy;
         public event Action<float, int> OnPlayerHitByBossShatter;
@@ -269,6 +271,52 @@ namespace AiRougue.Runtime.V4.Combat
             if (p.IsPlayerOwned) activeFriendlyProjectiles.Remove(p);
             else activeEnemyProjectiles.Remove(p);
             projectilePool.Push(p);
+        }
+
+        public V4SummonActor FindNearestSummon(Vector3 pos, float maxRadius)
+        {
+            V4SummonActor best = null;
+            float bestSqr = maxRadius * maxRadius;
+            for (int i = 0; i < activeSummons.Count; i++)
+            {
+                V4SummonActor s = activeSummons[i];
+                if (s == null || !s.IsAlive) continue;
+                Vector3 d = s.transform.position - pos;
+                float sqr = d.x * d.x + d.z * d.z;
+                if (sqr < bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = s;
+                }
+            }
+            return best;
+        }
+
+        public bool CheckEnemyProjectileHitSummon(Vector3 pos, float hitRadius, float damage, int sourceActorId)
+        {
+            float rSqr = (hitRadius + 0.42f) * (hitRadius + 0.42f);
+            for (int i = 0; i < activeSummons.Count; i++)
+            {
+                V4SummonActor s = activeSummons[i];
+                if (s == null || !s.IsAlive) continue;
+                Vector3 d = s.transform.position - pos;
+                if (d.x * d.x + d.z * d.z <= rSqr)
+                {
+                    s.TakeDamage(damage, sourceActorId);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void NotifySummonDamaged(V4SummonActor summon, float damage, int sourceActorId)
+        {
+            if (OnSummonDamaged != null && summon != null) OnSummonDamaged(summon, damage, sourceActorId);
+        }
+
+        public void NotifyElementReaction(V4EnemyActor enemy, V4Element elem)
+        {
+            if (OnElementReactionTriggered != null && enemy != null) OnElementReactionTriggered(enemy, elem);
         }
 
         public bool CheckEnemyProjectileHitPlayer(Vector3 pos, float hitRadius, float damage, int sourceActorId)
