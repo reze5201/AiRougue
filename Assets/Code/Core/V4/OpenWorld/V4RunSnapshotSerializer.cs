@@ -96,8 +96,21 @@ namespace AiRougue.Core.V4.OpenWorld
             {
                 if (i > 0) sb.Append(",");
                 V4CarrierInstance c = carriers[i];
+                int linkedIdx = -1;
+                if (!string.IsNullOrEmpty(c.LinkedCarrierInstanceId))
+                {
+                    for (int k = 0; k < carriers.Count; k++)
+                    {
+                        if (string.Equals(carriers[k].InstanceId, c.LinkedCarrierInstanceId, StringComparison.Ordinal))
+                        {
+                            linkedIdx = k;
+                            break;
+                        }
+                    }
+                }
                 sb.Append("{");
                 sb.Append("\"defId\":").Append(Quote(c.Def.Id)).Append(",");
+                sb.Append("\"linkedIndex\":").Append(linkedIdx).Append(",");
                 sb.Append("\"affixes\":[");
                 List<V4EquippedAffix> all = CollectCarrierAffixes(c);
                 for (int j = 0; j < all.Count; j++)
@@ -220,14 +233,23 @@ namespace AiRougue.Core.V4.OpenWorld
             }
 
             List<object> carArr = JsonReader.GetArray(root, "carriers", false);
+            List<V4CarrierInstance> restoredCarriers = carArr != null ? new List<V4CarrierInstance>(carArr.Count) : null;
+            List<int> restoredLinkedIndices = carArr != null ? new List<int>(carArr.Count) : null;
             if (carArr != null)
             {
                 for (int i = 0; i < carArr.Count; i++)
                 {
                     Dictionary<string, object> co = carArr[i] as Dictionary<string, object>;
-                    if (co == null) continue;
+                    if (co == null)
+                    {
+                        restoredCarriers.Add(null);
+                        restoredLinkedIndices.Add(-1);
+                        continue;
+                    }
                     string err;
                     V4CarrierInstance inst = session.Engine.EquipCarrier(JsonReader.GetString(co, "defId", true), out err);
+                    restoredCarriers.Add(inst);
+                    restoredLinkedIndices.Add(JsonReader.GetInt(co, "linkedIndex", false, -1));
                     if (inst == null) continue;
 
                     List<object> affArr = JsonReader.GetArray(co, "affixes", false);
@@ -270,6 +292,15 @@ namespace AiRougue.Core.V4.OpenWorld
                     }
 
                     V4CarrierCompiler.Compile(inst);
+                }
+
+                for (int i = 0; i < restoredCarriers.Count; i++)
+                {
+                    int targetIdx = restoredLinkedIndices[i];
+                    if (restoredCarriers[i] != null && targetIdx >= 0 && targetIdx < restoredCarriers.Count && restoredCarriers[targetIdx] != null)
+                    {
+                        session.Engine.SetLinkedCarrier(restoredCarriers[i].InstanceId, restoredCarriers[targetIdx].InstanceId);
+                    }
                 }
             }
 

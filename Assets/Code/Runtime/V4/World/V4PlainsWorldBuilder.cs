@@ -38,6 +38,8 @@ namespace AiRougue.Runtime.V4.World
         private readonly Dictionary<string, RegionShrinkVisual> shrinkVisualByRegion = new Dictionary<string, RegionShrinkVisual>();
         private readonly Dictionary<string, GameObject> shopLanternByRegion = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, Renderer> altarGlowByRegion = new Dictionary<string, Renderer>();
+        private readonly List<Mesh> runtimeMeshes = new List<Mesh>(64);
+        private readonly List<Material> runtimeMaterials = new List<Material>(64);
 
         private GameObject worldRoot;
         private GameObject centralNightMoonRing;
@@ -66,20 +68,39 @@ namespace AiRougue.Runtime.V4.World
 
         public IReadOnlyList<V4CampRuntime> Camps { get { return camps; } }
 
+        public void DisposeRuntimeAssets()
+        {
+            if (worldRoot != null)
+            {
+                Object.Destroy(worldRoot);
+                worldRoot = null;
+            }
+            for (int i = 0; i < runtimeMeshes.Count; i++)
+            {
+                if (runtimeMeshes[i] != null) Object.Destroy(runtimeMeshes[i]);
+            }
+            runtimeMeshes.Clear();
+            for (int i = 0; i < runtimeMaterials.Count; i++)
+            {
+                if (runtimeMaterials[i] != null) Object.Destroy(runtimeMaterials[i]);
+            }
+            runtimeMaterials.Clear();
+            centralNightMoonRing = null;
+            lornTrialArenaGo = null;
+        }
+
         public GameObject BuildWorld(
             V4OpenWorldSession session,
             AssetCatalog catalog,
             int seed)
         {
-            if (worldRoot != null) Object.Destroy(worldRoot);
+            DisposeRuntimeAssets();
             camps.Clear();
             swampMireCenters.Clear();
             volcanoFissures.Clear();
             shrinkVisualByRegion.Clear();
             shopLanternByRegion.Clear();
             altarGlowByRegion.Clear();
-            centralNightMoonRing = null;
-            lornTrialArenaGo = null;
 
             worldRoot = new GameObject("V4_UnfinishedPage_SixBiomes");
             System.Random rng = new System.Random(seed + 77);
@@ -205,11 +226,11 @@ namespace AiRougue.Runtime.V4.World
                 }
 
                 Renderer altarRen;
-                if (altarGlowByRegion.TryGetValue(r.Def.Id, out altarRen) && altarRen != null)
+                if (altarGlowByRegion.TryGetValue(r.Def.Id, out altarRen) && altarRen != null && altarRen.sharedMaterial != null)
                 {
                     Color col = r.AltarCompleted ? new Color(1.0f, 0.88f, 0.42f) : GetElementAccentColor(r.Def.BiomeElement);
-                    altarRen.material.color = col;
-                    altarRen.material.SetColor("_EmissionColor", col * (r.AltarCompleted ? 1.1f : 0.65f));
+                    altarRen.sharedMaterial.color = col;
+                    altarRen.sharedMaterial.SetColor("_EmissionColor", col * (r.AltarCompleted ? 1.1f : 0.65f));
                 }
             }
         }
@@ -347,11 +368,11 @@ namespace AiRougue.Runtime.V4.World
                 bool warning = cycle >= 2.0f && cycle < 4.0f;
                 bool erupting = cycle >= 4.0f;
 
-                if (f.VisualRenderer != null)
+                if (f.VisualRenderer != null && f.VisualRenderer.sharedMaterial != null)
                 {
-                    if (erupting) f.VisualRenderer.material.color = new Color(1.0f, 0.32f, 0.08f, 0.84f);
-                    else if (warning) f.VisualRenderer.material.color = new Color(0.98f, 0.72f, 0.16f, 0.54f);
-                    else f.VisualRenderer.material.color = new Color(0.28f, 0.14f, 0.12f, 0.42f);
+                    if (erupting) f.VisualRenderer.sharedMaterial.color = new Color(1.0f, 0.32f, 0.08f, 0.84f);
+                    else if (warning) f.VisualRenderer.sharedMaterial.color = new Color(0.98f, 0.72f, 0.16f, 0.54f);
+                    else f.VisualRenderer.sharedMaterial.color = new Color(0.28f, 0.14f, 0.12f, 0.42f);
                 }
 
                 if (erupting && now - f.LastDamageAt >= 0.75f)
@@ -802,7 +823,7 @@ namespace AiRougue.Runtime.V4.World
 
         // ==================== 零重叠平面网格构建工具 ====================
 
-        private static GameObject CreateVoronoiPolygonObject(string name, Transform parent, float yHeight, float[] radialBounds, Material mat, float uvScale)
+        private GameObject CreateVoronoiPolygonObject(string name, Transform parent, float yHeight, float[] radialBounds, Material mat, float uvScale)
         {
             int n = radialBounds.Length;
             Vector3[] verts = new Vector3[n + 1];
@@ -827,6 +848,7 @@ namespace AiRougue.Runtime.V4.World
             }
 
             Mesh mesh = new Mesh { name = name + "_Mesh" };
+            runtimeMeshes.Add(mesh);
             mesh.vertices = verts;
             mesh.uv = uvs;
             mesh.triangles = tris;
@@ -843,7 +865,7 @@ namespace AiRougue.Runtime.V4.World
             return go;
         }
 
-        private static GameObject CreateVoronoiAnnulusObject(
+        private GameObject CreateVoronoiAnnulusObject(
             string name,
             Transform parent,
             float yHeight,
@@ -887,6 +909,7 @@ namespace AiRougue.Runtime.V4.World
             }
 
             mesh = new Mesh { name = name + "_Mesh" };
+            runtimeMeshes.Add(mesh);
             mesh.MarkDynamic();
             mesh.vertices = verts;
             mesh.uv = uvs;
@@ -904,11 +927,12 @@ namespace AiRougue.Runtime.V4.World
             return go;
         }
 
-        private static GameObject CreateFlatQuad(string name, Transform parent, Vector3 localPos, float width, float length, Material mat)
+        private GameObject CreateFlatQuad(string name, Transform parent, Vector3 localPos, float width, float length, Material mat)
         {
             float hw = width * 0.5f;
             float hl = length * 0.5f;
             Mesh mesh = new Mesh { name = name + "_Quad" };
+            runtimeMeshes.Add(mesh);
             mesh.vertices = new[]
             {
                 new Vector3(-hw, 0f, -hl),
@@ -930,7 +954,7 @@ namespace AiRougue.Runtime.V4.World
             return go;
         }
 
-        private static GameObject CreateFlatDisc(string name, Transform parent, Vector3 localPos, float radius, int segs, Material mat)
+        private GameObject CreateFlatDisc(string name, Transform parent, Vector3 localPos, float radius, int segs, Material mat)
         {
             float[] rArr = new float[segs];
             for (int i = 0; i < segs; i++) rArr[i] = radius;
@@ -939,9 +963,10 @@ namespace AiRougue.Runtime.V4.World
             return go;
         }
 
-        private static Material CreatePlainsMaterial(AssetCatalog catalog, Color tint, Vector2 tiling)
+        private Material CreatePlainsMaterial(AssetCatalog catalog, Color tint, Vector2 tiling)
         {
             Material mat = new Material(Shader.Find("Standard"));
+            runtimeMaterials.Add(mat);
             Material paperMat;
             if (catalog != null && catalog.TryGetMaterial("paper_plains_mat", out paperMat) && paperMat != null && paperMat.mainTexture != null)
             {
@@ -958,9 +983,10 @@ namespace AiRougue.Runtime.V4.World
             return mat;
         }
 
-        private static Material CreateLitColorMaterial(Color color, float metallic, float gloss, Color emission)
+        private Material CreateLitColorMaterial(Color color, float metallic, float gloss, Color emission)
         {
             Material mat = new Material(Shader.Find("Standard"));
+            runtimeMaterials.Add(mat);
             mat.color = color;
             mat.SetFloat("_Metallic", metallic);
             mat.SetFloat("_Glossiness", gloss);
@@ -972,9 +998,10 @@ namespace AiRougue.Runtime.V4.World
             return mat;
         }
 
-        private static Material CreateOverlayMaterial(Shader unlit, Color col, int renderQueue)
+        private Material CreateOverlayMaterial(Shader unlit, Color col, int renderQueue)
         {
             Material mat = new Material(unlit != null ? unlit : Shader.Find("Standard"));
+            runtimeMaterials.Add(mat);
             mat.color = col;
             mat.renderQueue = renderQueue;
             return mat;

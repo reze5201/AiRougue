@@ -53,6 +53,7 @@ namespace AiRougue.Runtime.V4.Combat
         private bool isEnraged;
         private Vector3 shatterCenter;
         private GameObject shatterTelegraphGo;
+        private Material shatterTelegraphMat;
 
         // 朱批追记 (E_ECHO_MARK) + 终页试炼·勇者洛恩模式
         private float echoMarkTimer;
@@ -403,9 +404,10 @@ namespace AiRougue.Runtime.V4.Combat
             if (r != null)
             {
                 Shader sh = Shader.Find("Sprites/Default");
-                Material m = new Material(sh != null ? sh : Shader.Find("Standard"));
-                m.color = new Color(1f, 0.12f, 0.18f, 0.42f);
-                r.sharedMaterial = m;
+                if (shatterTelegraphMat != null) Destroy(shatterTelegraphMat);
+                shatterTelegraphMat = new Material(sh != null ? sh : Shader.Find("Standard"));
+                shatterTelegraphMat.color = new Color(1f, 0.12f, 0.18f, 0.42f);
+                r.sharedMaterial = shatterTelegraphMat;
             }
         }
 
@@ -416,6 +418,16 @@ namespace AiRougue.Runtime.V4.Combat
                 Destroy(shatterTelegraphGo);
                 shatterTelegraphGo = null;
             }
+            if (shatterTelegraphMat != null)
+            {
+                Destroy(shatterTelegraphMat);
+                shatterTelegraphMat = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ClearShatterTelegraph();
         }
 
         public void ApplyControlAndElement(V4Element elem, float rootDuration, float now)
@@ -426,13 +438,11 @@ namespace AiRougue.Runtime.V4.Combat
             {
                 rootTimer = Mathf.Max(rootTimer, rootDuration);
                 controlImmuneUntil = now + rootDuration + 4.0f;
-                if (billboard != null)
-                {
-                    Color statusCol = elem == V4Element.Ice
-                        ? new Color(0.42f, 0.86f, 1f, 1f)
-                        : new Color(0.32f, 0.95f, 0.36f, 1f);
-                    billboard.SetStatusTint(statusCol, 0.45f);
-                }
+                Color statusCol = elem == V4Element.Ice
+                    ? new Color(0.42f, 0.86f, 1f, 1f)
+                    : new Color(0.32f, 0.95f, 0.36f, 1f);
+                if (characterRig != null) characterRig.SetStatusTint(statusCol, 0.45f);
+                if (billboard != null) billboard.SetStatusTint(statusCol, 0.45f);
             }
         }
 

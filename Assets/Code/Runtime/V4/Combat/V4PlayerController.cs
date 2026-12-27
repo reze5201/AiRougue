@@ -43,9 +43,11 @@ namespace AiRougue.Runtime.V4.Combat
         private float fragileAmount;
         private float fragileRemaining;
         private float selfRootRemaining;
+        private float poisonTintTimer;
 
         public float ExternalMoveSpeedMultiplier { get; set; }
         public float ExternalAttackSpeedMultiplier { get; set; }
+        public float ExternalStaminaRegenMultiplier { get; set; }
         public bool IsStandingStill { get; private set; }
         public Vector3 AimWorldPoint { get { return aimWorldPoint; } }
 
@@ -241,6 +243,7 @@ namespace AiRougue.Runtime.V4.Combat
         {
             if (!IsAlive || damage <= 0f) return 0f;
             state.CurrentHp = Mathf.Max(0f, state.CurrentHp - damage);
+            poisonTintTimer = 0.45f;
             if (characterRig != null) characterRig.SetStatusTint(new Color(0.95f, 0.95f, 0.92f, 1f), 0.40f);
             if (billboard != null)
             {
@@ -270,8 +273,9 @@ namespace AiRougue.Runtime.V4.Combat
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            // 耐力与法力自然回复
-            state.CurrentStamina = Mathf.Min(state.MaxStamina, state.CurrentStamina + 26f * dt);
+            // 耐力与法力自然回复（接入耐力强化加成）
+            float extStam = ExternalStaminaRegenMultiplier > 0.1f ? ExternalStaminaRegenMultiplier : 1f;
+            state.CurrentStamina = Mathf.Min(state.MaxStamina, state.CurrentStamina + 26f * extStam * dt);
             state.CurrentMana = Mathf.Min(state.MaxMana, state.CurrentMana + 18f * dt);
 
             if (attackCooldownRemaining > 0f) attackCooldownRemaining = Mathf.Max(0f, attackCooldownRemaining - dt);
@@ -290,16 +294,17 @@ namespace AiRougue.Runtime.V4.Combat
             {
                 selfRootRemaining = Mathf.Max(0f, selfRootRemaining - dt);
             }
-
-            // 无敌帧期间给 2D 骨骼角色叠加淡青残影高亮
-            if (safetyGuard != null)
+            if (poisonTintTimer > 0f)
             {
-                bool inv = safetyGuard.IsInvulnerableAt(Time.time);
-                Color stCol = inv ? new Color(0.45f, 0.95f, 1f, 1f) : Color.white;
-                float stAmt = inv ? 0.45f : 0f;
-                if (characterRig != null) characterRig.SetStatusTint(stCol, stAmt);
-                if (billboard != null) billboard.SetStatusTint(stCol, stAmt);
+                poisonTintTimer = Mathf.Max(0f, poisonTintTimer - dt);
             }
+
+            // 合并状态染色：无敌淡青高亮优先，其次蚀环纸白褪色，否则恢复正常
+            bool inv = safetyGuard != null && safetyGuard.IsInvulnerableAt(Time.time);
+            Color stCol = inv ? new Color(0.45f, 0.95f, 1f, 1f) : (poisonTintTimer > 0f ? new Color(0.95f, 0.95f, 0.92f, 1f) : Color.white);
+            float stAmt = inv ? 0.45f : (poisonTintTimer > 0f ? 0.40f : 0f);
+            if (characterRig != null) characterRig.SetStatusTint(stCol, stAmt);
+            if (billboard != null) billboard.SetStatusTint(stCol, stAmt);
 
             UpdateAimDirection();
             UpdateMovement(dt);
@@ -311,8 +316,10 @@ namespace AiRougue.Runtime.V4.Combat
         {
             if (rollTimer > 0f)
             {
-                rollTimer -= dt;
-                Vector3 rollDelta = rollVelocity * dt;
+                IsStandingStill = false;
+                float stepDt = Mathf.Min(dt, rollTimer);
+                rollTimer -= stepDt;
+                Vector3 rollDelta = rollVelocity * stepDt;
                 MoveInternal(rollDelta);
                 // 翻滚位移标记为 isDisplacementSkill = true，绝不计入 T_MOVE！
                 if (OnDisplacementStep != null)
@@ -356,7 +363,9 @@ namespace AiRougue.Runtime.V4.Combat
 
         private void UpdateCombatInput()
         {
-            if (Input.GetMouseButton(0) && attackCooldownRemaining <= 0f && weaponCarrier != null)
+            bool pointerOverUi = UnityEngine.EventSystems.EventSystem.current != null
+                && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+            if (Input.GetMouseButton(0) && !pointerOverUi && attackCooldownRemaining <= 0f && weaponCarrier != null)
             {
                 float extAtk = ExternalAttackSpeedMultiplier > 0.1f ? ExternalAttackSpeedMultiplier : 1f;
                 float atkSpeed = (weaponCarrier.Def.BaseAttackSpeed > 0.1f ? weaponCarrier.Def.BaseAttackSpeed : 1.5f) * extAtk;

@@ -232,7 +232,9 @@ namespace AiRougue.Runtime.V4.Combat
                     }
                     if (ricochetLeft > 0)
                     {
+                        bool addedTemp = isSaw && hitIds.Add(hit.ActorId);
                         V4EnemyActor nextTarget = manager.FindEnemyInRadius(hit.transform.position, 7.5f, hitIds);
+                        if (addedTemp) hitIds.Remove(hit.ActorId);
                         if (nextTarget != null)
                         {
                             ricochetLeft--;

@@ -85,6 +85,7 @@ namespace AiRougue.Runtime.V4.App
         private float poisonTickTimer;
         private float streamCheckTimer;
         private int lastKnownPlayerLevel = 1;
+        private bool pendingAutoCheckpointAfterLawOffer;
 
         private struct PendingQuakeWave
         {
@@ -94,6 +95,7 @@ namespace AiRougue.Runtime.V4.App
             public float Damage;
             public V4Element Element;
             public bool TriggerHit;
+            public float LeechRatio;
         }
 
         private struct DeferredSummonRequest
@@ -232,6 +234,7 @@ namespace AiRougue.Runtime.V4.App
             ActiveStoryScript = null;
             IsStartMenuOpen = true;
             activeBossActor = null;
+            pendingAutoCheckpointAfterLawOffer = false;
             deferredSummonQueue.Clear();
             pendingQuakes.Clear();
             pendingBoonLevels.Clear();
@@ -258,6 +261,7 @@ namespace AiRougue.Runtime.V4.App
             activeAltarCampId = null;
             altarChallengeRemaining = 0;
             lastKnownPlayerLevel = 1;
+            pendingAutoCheckpointAfterLawOffer = false;
             deferredSummonQueue.Clear();
             pendingQuakes.Clear();
             pendingBoonLevels.Clear();
@@ -409,6 +413,7 @@ namespace AiRougue.Runtime.V4.App
             {
                 player.ExternalMoveSpeedMultiplier = session.BuildState.ComputeEffectiveMoveSpeedMult(Time.time);
                 player.ExternalAttackSpeedMultiplier = session.BuildState.ComputeEffectiveAttackSpeedMult();
+                player.ExternalStaminaRegenMultiplier = session.BuildState.ComputeEffectiveStaminaRegenMult();
 
                 // 平衡后的 T_MOVE 停步渐退 + T_STAND 驻笔凝势
                 if (player.IsStandingStill)
@@ -747,6 +752,11 @@ namespace AiRougue.Runtime.V4.App
             {
                 ShowToast("获得自定义法则：" + law.Name + "（按 Tab 装入禁忌灵阵）", 3.0f);
                 PendingLawOffer = null;
+                if (pendingAutoCheckpointAfterLawOffer)
+                {
+                    pendingAutoCheckpointAfterLawOffer = false;
+                    SaveAutoCheckpoint();
+                }
                 NotifyBuildChanged();
                 TryPopPendingBoonOffer();
                 RefreshTimeScale();
@@ -760,6 +770,11 @@ namespace AiRougue.Runtime.V4.App
         public void CloseLawOfferWithoutPicking()
         {
             PendingLawOffer = null;
+            if (pendingAutoCheckpointAfterLawOffer)
+            {
+                pendingAutoCheckpointAfterLawOffer = false;
+                SaveAutoCheckpoint();
+            }
             TryPopPendingBoonOffer();
             RefreshTimeScale();
         }
@@ -778,20 +793,31 @@ namespace AiRougue.Runtime.V4.App
             }
 
             V4CarrierDef bp = ActiveShop.BlueprintOffer;
+            if (bp.CarrierType == V4CarrierType.Weapon && session.BuildState.IsWeaponLocked)
+            {
+                ShowToast("本局专属武器已锁定，不可更换武器图纸！", 2.2f);
+                return false;
+            }
+
+            int coreCount = 0;
             V4CarrierInstance target = null;
             for (int i = 0; i < session.Engine.Carriers.Count; i++)
             {
+                if (session.Engine.Carriers[i].Def.CarrierType == V4CarrierType.CoreSkill) coreCount++;
                 if (session.Engine.Carriers[i].Def.CarrierType == bp.CarrierType)
                 {
                     target = session.Engine.Carriers[i];
-                    break;
                 }
             }
 
-            if (target == null)
+            if (target == null || (bp.CarrierType == V4CarrierType.CoreSkill && coreCount < V4SentenceEngine.MaxCoreSkillCarriers))
             {
                 string err;
-                session.Engine.EquipCarrier(bp.Id, out err);
+                if (session.Engine.EquipCarrier(bp.Id, out err) == null)
+                {
+                    ShowToast(err, 2.2f);
+                    return false;
+                }
             }
             else
             {
@@ -860,6 +886,7 @@ namespace AiRougue.Runtime.V4.App
                 activeAltarChallengePoi = null;
                 activeAltarCampId = null;
                 altarChallengeRemaining = 0;
+                pendingAutoCheckpointAfterLawOffer = false;
                 deferredSummonQueue.Clear();
                 pendingQuakes.Clear();
                 pendingBoonLevels.Clear();
@@ -942,6 +969,11 @@ namespace AiRougue.Runtime.V4.App
         private void OnDisable()
         {
             Time.timeScale = 1f;
+        }
+
+        private void OnDestroy()
+        {
+            worldBuilder.DisposeRuntimeAssets();
         }
 
         public void ShowToast(string msg, float duration = 2.4f)
@@ -1169,7 +1201,8 @@ namespace AiRougue.Runtime.V4.App
                     pendingQuakes.RemoveAt(i);
                     AnimatedShaderVfx.SpawnShockwave(q.Center, q.Radius, new Color(0.95f, 0.72f, 0.22f, 1f), 0.30f);
                     if (cameraFollow != null) cameraFollow.AddShake(0.16f, 0.12f);
-                    combatPool.ApplyAoeDamageToEnemies(q.Center, q.Radius, q.Damage, q.Element, 0f, true);
+                    int qHits = combatPool.ApplyAoeDamageToEnemies(q.Center, q.Radius, q.Damage, q.Element, 0f, true);
+                    if (qHits > 0 && q.LeechRatio > 0f) HandleVampLeech(q.Damage * q.LeechRatio * qHits);
                     if (q.TriggerHit)
                     {
                         V4EnemyActor near = combatPool.FindNearestEnemy(q.Center, q.Radius + 1f);
@@ -1261,9 +1294,11 @@ namespace AiRougue.Runtime.V4.App
                 bool fin = bs.AttackComboStep == 0;
                 AnimatedShaderVfx.SpawnShockwave(player.transform.position, 3.6f, fin ? new Color(1f, 0.82f, 0.25f, 1f) : new Color(0.95f, 0.20f, 0.25f, 1f), 0.16f);
                 bool crit = UnityEngine.Random.value < critChance;
-                int hits = combatPool.ApplyAoeDamageToEnemies(player.transform.position, 3.6f, baseDmg * 0.68f * (crit ? critMult : 1f), wElem != V4Element.None ? wElem : V4Element.Wind, 0f, true);
+                float whirlDmg = baseDmg * 0.68f * (crit ? critMult : 1f);
+                int hits = combatPool.ApplyAoeDamageToEnemies(player.transform.position, 3.6f, whirlDmg, wElem != V4Element.None ? wElem : V4Element.Wind, 0f, true);
                 if (hits > 0)
                 {
+                    if (inheritLeech > 0f) HandleVampLeech(whirlDmg * inheritLeech * hits);
                     V4EnemyActor near = combatPool.FindNearestEnemy(player.transform.position, 4.2f);
                     if (near != null) DispatchWeaponAttackHit(near, hits, crit);
                 }
@@ -1299,7 +1334,7 @@ namespace AiRougue.Runtime.V4.App
                 int hits = combatPool.ApplyLineBeamDamage(start, end, 1.0f, baseDmg * 1.35f * critMult, wElem != V4Element.None ? wElem : V4Element.Lightning, true, out fh);
                 if (hits > 0 && fh != null)
                 {
-                    if (inheritLeech > 0f) HandleVampLeech(baseDmg * 1.45f * critMult * inheritLeech * hits);
+                    if (inheritLeech > 0f) HandleVampLeech(baseDmg * 1.35f * critMult * inheritLeech * hits);
                     DispatchWeaponAttackHit(fh, hits, true);
                 }
                 if (bs.AttackComboStep == 0) DispatchComboFinisher(start);
@@ -1345,9 +1380,11 @@ namespace AiRougue.Runtime.V4.App
                 float r = fin ? 4.4f : 3.8f;
                 AnimatedShaderVfx.SpawnShockwave(targetPt, r, GetElementColor(el), 0.30f);
                 bool crit = UnityEngine.Random.value < critChance;
-                int hits = combatPool.ApplyAoeDamageToEnemies(targetPt, r, baseDmg * (fin ? 1.30f : 1.05f) * (crit ? critMult : 1f), el, 0f, true);
+                float novaDmg = baseDmg * (fin ? 1.30f : 1.05f) * (crit ? critMult : 1f);
+                int hits = combatPool.ApplyAoeDamageToEnemies(targetPt, r, novaDmg, el, 0f, true);
                 if (hits > 0)
                 {
+                    if (inheritLeech > 0f) HandleVampLeech(novaDmg * inheritLeech * hits);
                     V4EnemyActor near = combatPool.FindNearestEnemy(targetPt, r + 1f);
                     if (near != null) DispatchWeaponAttackHit(near, hits, crit);
                 }
@@ -1365,7 +1402,7 @@ namespace AiRougue.Runtime.V4.App
                     Vector3 d = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
                     bool crit = UnityEngine.Random.value < critChance;
                     V4ProjectileActor pr = combatPool.SpawnProjectile(true, origin, d, 13.5f, 14f, baseDmg * 0.65f * (crit ? critMult : 1f), 0.48f, 0, wElem != V4Element.None ? wElem : V4Element.Lightning, new Color(0.18f, 0.16f, 0.25f), session.PlayerState.PlayerActorId, true, crit);
-                    if (pr != null) pr.ConfigureExtra(homing: true, splash: 1.8f);
+                    if (pr != null) pr.ConfigureExtra(homing: true, splash: 1.8f, leech: inheritLeech);
                 }
                 if (fin)
                 {
@@ -1382,7 +1419,7 @@ namespace AiRougue.Runtime.V4.App
                 bool fin = bs.AttackComboStep == 0;
                 bool crit = UnityEngine.Random.value < critChance;
                 V4ProjectileActor pr = combatPool.SpawnProjectile(true, origin, aimDir, 10.5f, 9.5f, baseDmg * (crit ? critMult : 1f), 0.62f, 0, wElem != V4Element.None ? wElem : V4Element.Earth, new Color(0.32f, 0.22f, 0.55f), session.PlayerState.PlayerActorId, true, crit);
-                if (pr != null) pr.ConfigureExtra(splash: 2.2f, gravityOnEnd: true, gravDmg: baseDmg * 0.55f);
+                if (pr != null) pr.ConfigureExtra(homing: inheritHoming, splash: 2.2f, gravityOnEnd: true, gravDmg: baseDmg * 0.55f, leech: inheritLeech);
                 if (fin) DispatchComboFinisher(origin);
                 return;
             }
@@ -1397,9 +1434,11 @@ namespace AiRougue.Runtime.V4.App
                 AnimatedShaderVfx.SpawnShockwave(player.transform.position, 4.6f, new Color(1f, 0.45f, 0.16f, 1f), 0.34f);
                 if (cameraFollow != null) cameraFollow.AddShake(0.20f, 0.14f);
                 bool crit = UnityEngine.Random.value < (critChance + 0.18f);
-                int hits = combatPool.ApplyAoeDamageToEnemies(player.transform.position, 4.6f, baseDmg * 1.25f * (crit ? critMult : 1f), wElem != V4Element.None ? wElem : V4Element.Fire, 0f, true);
+                float meteorDmg = baseDmg * 1.25f * (crit ? critMult : 1f);
+                int hits = combatPool.ApplyAoeDamageToEnemies(player.transform.position, 4.6f, meteorDmg, wElem != V4Element.None ? wElem : V4Element.Fire, 0f, true);
                 if (hits > 0)
                 {
+                    if (inheritLeech > 0f) HandleVampLeech(meteorDmg * inheritLeech * hits);
                     V4EnemyActor near = combatPool.FindNearestEnemy(player.transform.position, 5f);
                     if (near != null) DispatchWeaponAttackHit(near, hits, crit);
                 }
@@ -1412,9 +1451,9 @@ namespace AiRougue.Runtime.V4.App
                 player.OverrideAttackCooldown(0.66f / bs.ComputeEffectiveAttackSpeedMult());
                 Vector3 cPos = player.transform.position;
                 V4Element el = wElem != V4Element.None ? wElem : V4Element.Earth;
-                pendingQuakes.Add(new PendingQuakeWave { Delay = 0.00f, Center = cPos, Radius = 3.5f, Damage = baseDmg * 1.05f, Element = el, TriggerHit = true });
-                pendingQuakes.Add(new PendingQuakeWave { Delay = 0.16f, Center = cPos, Radius = 5.5f, Damage = baseDmg * 0.88f, Element = el, TriggerHit = false });
-                pendingQuakes.Add(new PendingQuakeWave { Delay = 0.32f, Center = cPos, Radius = 7.5f, Damage = baseDmg * 0.72f, Element = el, TriggerHit = false });
+                pendingQuakes.Add(new PendingQuakeWave { Delay = 0.00f, Center = cPos, Radius = 3.5f, Damage = baseDmg * 1.05f, Element = el, TriggerHit = true, LeechRatio = inheritLeech });
+                pendingQuakes.Add(new PendingQuakeWave { Delay = 0.16f, Center = cPos, Radius = 5.5f, Damage = baseDmg * 0.88f, Element = el, TriggerHit = false, LeechRatio = inheritLeech });
+                pendingQuakes.Add(new PendingQuakeWave { Delay = 0.32f, Center = cPos, Radius = 7.5f, Damage = baseDmg * 0.72f, Element = el, TriggerHit = false, LeechRatio = inheritLeech });
                 DispatchComboFinisher(cPos);
                 return;
             }
@@ -1424,7 +1463,7 @@ namespace AiRougue.Runtime.V4.App
                 bs.AttackComboStep = (bs.AttackComboStep + 1) % 2;
                 bool crit = UnityEngine.Random.value < (critChance + 0.15f);
                 V4ProjectileActor pr = combatPool.SpawnProjectile(true, origin, aimDir, 15.5f, 16f, baseDmg * 1.15f * (crit ? critMult : 1f), 0.95f, 99, wElem != V4Element.None ? wElem : V4Element.Earth, new Color(0.92f, 0.68f, 0.18f), session.PlayerState.PlayerActorId, true, crit);
-                if (pr != null) pr.ConfigureExtra(boomerang: true, owner: player.transform, shieldGain: 5f);
+                if (pr != null) pr.ConfigureExtra(boomerang: true, owner: player.transform, shieldGain: 5f, leech: inheritLeech);
                 if (bs.AttackComboStep == 0) DispatchComboFinisher(origin);
                 return;
             }
@@ -1659,7 +1698,7 @@ namespace AiRougue.Runtime.V4.App
                 if (bMod != null && session.BuildState.GrantWeaponMod(bMod.Id)) EmitWeaponModCutIn(bMod, "夜审领悟");
                 OpenLawOffer("夜 Boss 传说恩赐（3 选 1 法则）", "Night " + session.CurrentDay + " Boss", true);
                 session.NotifyNightBossDefeated();
-                SaveAutoCheckpoint();
+                pendingAutoCheckpointAfterLawOffer = true;
             }
             else if (enemy.Tier == V4EnemyTier.FinalBoss)
             {
@@ -1830,6 +1869,13 @@ namespace AiRougue.Runtime.V4.App
                 AnimatedShaderVfx.SpawnShockwave(player.transform.position, 2.4f, new Color(0.25f, 0.85f, 1f, 1f), 0.22f);
                 DispatchPlayerDodge();
                 return;
+            }
+
+            // 防御强化赐福减伤（上限 50%）
+            float dmgRed = bs.ComputeEffectiveDamageReduction();
+            if (dmgRed > 0f)
+            {
+                rawDamage *= (1f - dmgRed);
             }
 
             // 秘宝「铜铸镇纸」站定时 18% 减伤

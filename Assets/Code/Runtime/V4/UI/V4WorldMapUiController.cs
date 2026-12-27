@@ -86,8 +86,8 @@ namespace AiRougue.Runtime.V4.UI
             {
                 V4RegionRuntimeState r = regions[i];
                 Vector2 centerPx = WorldToMapPixel(new Vec3(r.Def.CenterX, 0f, r.Def.CenterZ), mapRect);
-                float bw = 204f;
-                float bh = 154f;
+                float bw = Mathf.Clamp(mapRect.width * 0.21f, 130f, 204f);
+                float bh = Mathf.Clamp(mapRect.height * 0.24f, 96f, 154f);
                 Rect box = new Rect(centerPx.x - bw * 0.5f, centerPx.y - bh * 0.5f, bw, bh);
 
                 Color fill;
@@ -293,6 +293,13 @@ namespace AiRougue.Runtime.V4.UI
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 14, fontStyle = FontStyle.Bold };
             buttonStyle.normal.background = btnBgTex;
             buttonStyle.normal.textColor = new Color(0.98f, 0.95f, 0.88f, 1f);
+        }
+
+        private void OnDestroy()
+        {
+            if (paperBgTex != null) { Destroy(paperBgTex); paperBgTex = null; }
+            if (mapInnerTex != null) { Destroy(mapInnerTex); mapInnerTex = null; }
+            if (btnBgTex != null) { Destroy(btnBgTex); btnBgTex = null; }
         }
 
         private static Texture2D MakeTex(Color c)

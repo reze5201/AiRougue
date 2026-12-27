@@ -447,7 +447,45 @@ namespace AiRougue.Core.V4.Engine
                 return false;
             }
 
-            // 退回可能超槽的词条与法则
+            // 1. 预先统计需要退回的完整绑定词组、超槽单字与超槽法则，并校验背包空格（防吞词条/拆裂绑定组）
+            HashSet<string> excessBoundGroups = new HashSet<string>(StringComparer.Ordinal);
+            CollectExcessBoundGroups(carrier.Triggers, newDef.TriggerSlots, excessBoundGroups);
+            CollectExcessBoundGroups(carrier.Effects, newDef.EffectSlots, excessBoundGroups);
+            CollectExcessBoundGroups(carrier.Multipliers, newDef.MultiplierSlots, excessBoundGroups);
+            CollectExcessBoundGroups(carrier.Costs, newDef.CostSlots, excessBoundGroups);
+
+            int neededBagSlots = 0;
+            foreach (string gid in excessBoundGroups)
+            {
+                neededBagSlots += CountBoundGroupOnCarrier(carrier, gid);
+            }
+            neededBagSlots += CountRemainingExcessSingleAffixes(carrier.Triggers, newDef.TriggerSlots, excessBoundGroups);
+            neededBagSlots += CountRemainingExcessSingleAffixes(carrier.Effects, newDef.EffectSlots, excessBoundGroups);
+            neededBagSlots += CountRemainingExcessSingleAffixes(carrier.Multipliers, newDef.MultiplierSlots, excessBoundGroups);
+            neededBagSlots += CountRemainingExcessSingleAffixes(carrier.Costs, newDef.CostSlots, excessBoundGroups);
+            neededBagSlots += Math.Max(0, carrier.Laws.Count - newDef.LawSlots);
+
+            if (inventory.FreeSlots < neededBagSlots)
+            {
+                error = "背包剩余格数不足，更换图纸需要 " + neededBagSlots + " 格，请先清理背包";
+                return false;
+            }
+
+            // 2. 先整组退回受影响的绑定词组，再退回剩余超槽单字与法则
+            foreach (string gid in excessBoundGroups)
+            {
+                string groupErr;
+                if (!TryUnequipBoundGroupToBag(carrier.InstanceId, gid, out groupErr))
+                {
+                    List<V4EquippedAffix> stray = carrier.RemoveBoundGroup(gid);
+                    for (int s = 0; s < stray.Count; s++)
+                    {
+                        V4BagEntry ignored;
+                        inventory.TryAddSingleAffix(stray[s].Def, stray[s].OriginTrace, out ignored);
+                    }
+                }
+            }
+
             ReturnExcessAffixes(carrier.Triggers, newDef.TriggerSlots);
             ReturnExcessAffixes(carrier.Effects, newDef.EffectSlots);
             ReturnExcessAffixes(carrier.Multipliers, newDef.MultiplierSlots);
@@ -464,6 +502,29 @@ namespace AiRougue.Core.V4.Engine
             V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
             RecordTrace(0f, carrier, "更换载体图纸 → " + newDef.Name, 0);
             return true;
+        }
+
+        private static void CollectExcessBoundGroups(List<V4EquippedAffix> list, int maxAllowed, HashSet<string> outGroupIds)
+        {
+            for (int i = maxAllowed; i < list.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(list[i].BoundGroupId))
+                {
+                    outGroupIds.Add(list[i].BoundGroupId);
+                }
+            }
+        }
+
+        private static int CountRemainingExcessSingleAffixes(List<V4EquippedAffix> list, int maxAllowed, HashSet<string> removingGroups)
+        {
+            int remaining = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                string gid = list[i].BoundGroupId;
+                if (!string.IsNullOrEmpty(gid) && removingGroups.Contains(gid)) continue;
+                remaining++;
+            }
+            return Math.Max(0, remaining - maxAllowed);
         }
 
         private void ReturnExcessAffixes(List<V4EquippedAffix> list, int maxAllowed)

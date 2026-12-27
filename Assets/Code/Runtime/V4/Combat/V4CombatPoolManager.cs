@@ -23,6 +23,8 @@ namespace AiRougue.Runtime.V4.Combat
         private readonly List<V4ProjectileActor> activeFriendlyProjectiles = new List<V4ProjectileActor>(128);
         private readonly List<V4ProjectileActor> activeEnemyProjectiles = new List<V4ProjectileActor>(64);
         private readonly Stack<V4ProjectileActor> projectilePool = new Stack<V4ProjectileActor>(128);
+        private readonly Stack<List<V4EnemyActor>> enemySnapshotPool = new Stack<List<V4EnemyActor>>(8);
+        private readonly Stack<List<V4SummonActor>> summonSnapshotPool = new Stack<List<V4SummonActor>>(4);
 
         private readonly List<V4LootPickupActor> worldLoot = new List<V4LootPickupActor>(48);
 
@@ -249,22 +251,38 @@ namespace AiRougue.Runtime.V4.Combat
             start.y = 0f; end.y = 0f;
             Vector3 seg = end - start;
             float lenSq = Mathf.Max(0.0001f, seg.sqrMagnitude);
-            int hits = 0;
-            for (int i = activeEnemies.Count - 1; i >= 0; i--)
+            float maxDist = width + 0.55f;
+            List<V4EnemyActor> targets = RentEnemySnapshot();
+            try
             {
-                V4EnemyActor e = activeEnemies[i];
-                if (e == null || !e.IsAlive) continue;
-                Vector3 ep = e.transform.position; ep.y = 0f;
-                float t = Mathf.Clamp01(Vector3.Dot(ep - start, seg) / lenSq);
-                Vector3 closest = start + seg * t;
-                if ((ep - closest).magnitude <= width + 0.55f)
+                for (int i = 0; i < activeEnemies.Count; i++)
                 {
+                    V4EnemyActor e = activeEnemies[i];
+                    if (e == null || !e.IsAlive) continue;
+                    Vector3 ep = e.transform.position; ep.y = 0f;
+                    float t = Mathf.Clamp01(Vector3.Dot(ep - start, seg) / lenSq);
+                    Vector3 closest = start + seg * t;
+                    if ((ep - closest).magnitude <= maxDist)
+                    {
+                        targets.Add(e);
+                    }
+                }
+
+                int hits = 0;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    V4EnemyActor e = targets[i];
+                    if (e == null || !e.IsAlive) continue;
                     if (firstHit == null) firstHit = e;
                     hits++;
                     e.TakeDamage(damage, elem, isCrit, true);
                 }
+                return hits;
             }
-            return hits;
+            finally
+            {
+                ReturnEnemySnapshot(targets);
+            }
         }
 
         public V4ProjectileActor SpawnProjectile(
@@ -312,23 +330,35 @@ namespace AiRougue.Runtime.V4.Combat
             aim.Normalize();
             float minDot = Mathf.Cos(halfAngleDeg * Mathf.Deg2Rad);
             float rSqr = (range + 0.55f) * (range + 0.55f);
-            int hitCount = 0;
-
-            for (int i = activeEnemies.Count - 1; i >= 0; i--)
+            List<V4EnemyActor> targets = RentEnemySnapshot();
+            try
             {
-                V4EnemyActor e = activeEnemies[i];
-                if (e == null || !e.IsAlive) continue;
-                Vector3 toEnemy = e.transform.position - origin;
-                toEnemy.y = 0f;
-                if (toEnemy.sqrMagnitude > rSqr) continue;
-                if (toEnemy.sqrMagnitude > 0.001f && Vector3.Dot(aim, toEnemy.normalized) < minDot) continue;
+                for (int i = 0; i < activeEnemies.Count; i++)
+                {
+                    V4EnemyActor e = activeEnemies[i];
+                    if (e == null || !e.IsAlive) continue;
+                    Vector3 toEnemy = e.transform.position - origin;
+                    toEnemy.y = 0f;
+                    if (toEnemy.sqrMagnitude > rSqr) continue;
+                    if (toEnemy.sqrMagnitude > 0.001f && Vector3.Dot(aim, toEnemy.normalized) < minDot) continue;
+                    targets.Add(e);
+                }
 
-                if (firstHit == null) firstHit = e;
-                hitCount++;
-                e.TakeDamage(damage, V4Element.None, isCrit, true);
+                int hitCount = 0;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    V4EnemyActor e = targets[i];
+                    if (e == null || !e.IsAlive) continue;
+                    if (firstHit == null) firstHit = e;
+                    hitCount++;
+                    e.TakeDamage(damage, V4Element.None, isCrit, true);
+                }
+                return hitCount;
             }
-
-            return hitCount;
+            finally
+            {
+                ReturnEnemySnapshot(targets);
+            }
         }
 
         public void SpawnEnemyRadialVolley(Vector3 origin, Vector3 forward, int count, float damage, int sourceActorId)
@@ -403,31 +433,90 @@ namespace AiRougue.Runtime.V4.Combat
         public int ApplyAoeDamageToEnemies(Vector3 center, float radius, float damage, V4Element elem, float rootDuration, bool canTriggerDeathEvent)
         {
             float rSqr = (radius + 0.5f) * (radius + 0.5f);
-            int hits = 0;
             float now = Time.time;
-            for (int i = activeEnemies.Count - 1; i >= 0; i--)
+            List<V4EnemyActor> targets = RentEnemySnapshot();
+            try
             {
-                V4EnemyActor e = activeEnemies[i];
-                if (e == null || !e.IsAlive) continue;
-                Vector3 d = e.transform.position - center;
-                if (d.x * d.x + d.z * d.z <= rSqr)
+                for (int i = 0; i < activeEnemies.Count; i++)
                 {
+                    V4EnemyActor e = activeEnemies[i];
+                    if (e == null || !e.IsAlive) continue;
+                    Vector3 d = e.transform.position - center;
+                    if (d.x * d.x + d.z * d.z <= rSqr)
+                    {
+                        targets.Add(e);
+                    }
+                }
+
+                int hits = 0;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    V4EnemyActor e = targets[i];
+                    if (e == null || !e.IsAlive) continue;
                     hits++;
                     if (rootDuration > 0f) e.ApplyControlAndElement(elem, rootDuration, now);
                     e.TakeDamage(damage, elem, false, canTriggerDeathEvent);
                 }
+                return hits;
             }
-            return hits;
+            finally
+            {
+                ReturnEnemySnapshot(targets);
+            }
         }
 
         public void DetonateAllSummons(float baseDamage, float radius, V4Element elem)
         {
             int count = Mathf.Min(V4SafetyGuard.MaxDetonateSummonsPerCast, activeSummons.Count);
-            for (int i = count - 1; i >= 0; i--)
+            if (count <= 0) return;
+            List<V4SummonActor> targets = RentSummonSnapshot();
+            try
             {
-                float dmg = i >= 3 ? baseDamage * 0.50f : baseDamage;
-                activeSummons[i].ForceDetonate(dmg, radius, elem);
+                for (int i = 0; i < count; i++)
+                {
+                    V4SummonActor s = activeSummons[i];
+                    if (s != null && s.IsAlive) targets.Add(s);
+                }
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    V4SummonActor s = targets[i];
+                    if (s == null || !s.IsAlive) continue;
+                    float dmg = i >= 3 ? baseDamage * 0.50f : baseDamage;
+                    s.ForceDetonate(dmg, radius, elem);
+                }
             }
+            finally
+            {
+                ReturnSummonSnapshot(targets);
+            }
+        }
+
+        private List<V4EnemyActor> RentEnemySnapshot()
+        {
+            List<V4EnemyActor> list = enemySnapshotPool.Count > 0 ? enemySnapshotPool.Pop() : new List<V4EnemyActor>(32);
+            list.Clear();
+            return list;
+        }
+
+        private void ReturnEnemySnapshot(List<V4EnemyActor> list)
+        {
+            if (list == null) return;
+            list.Clear();
+            enemySnapshotPool.Push(list);
+        }
+
+        private List<V4SummonActor> RentSummonSnapshot()
+        {
+            List<V4SummonActor> list = summonSnapshotPool.Count > 0 ? summonSnapshotPool.Pop() : new List<V4SummonActor>(16);
+            list.Clear();
+            return list;
+        }
+
+        private void ReturnSummonSnapshot(List<V4SummonActor> list)
+        {
+            if (list == null) return;
+            list.Clear();
+            summonSnapshotPool.Push(list);
         }
 
         public void HibernateCampEnemies(string campId)
