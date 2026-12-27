@@ -147,5 +147,55 @@ namespace AiRougue.Tests.EditMode
             Assert.AreEqual(session.PlayerState.MaxHp * 0.60f, session.PlayerState.CurrentHp, 0.01f);
             Assert.IsFalse(session.TryConsumeReviveToken(), "不灭信物每局仅能触发 1 次");
         }
+
+        [Test]
+        public void M2_ProgressiveRingShrink_CreepsFromOuterEdgeToCenter_AndDamagesOuterBeforeCenter()
+        {
+            V4OpenWorldSession session = new V4OpenWorldSession(db, V4RunMode.Full50Min, 77);
+            session.InitializeDefaultLoadout();
+
+            // 推进到 Day 1 NightBoss -> 击败夜审官 -> 进入渐进缩圈阶段（30s）
+            session.AdvancePhaseForTesting();
+            Assert.AreEqual(V4DayPhase.NightBoss, session.Phase);
+            session.NotifyNightBossDefeated();
+            Assert.AreEqual(V4DayPhase.RingShrink, session.Phase);
+            Assert.Greater(session.GetCurrentPoisonDpsPerSecond(), 0f, "Day 1 首次渐进缩圈期间推进波必须已具备 Stage 1 扣血");
+
+            // 找到一个正在渐进缩圈的预警区
+            V4RegionRuntimeState warned = null;
+            for (int i = 0; i < session.RingPlanner.Regions.Count; i++)
+            {
+                if (session.RingPlanner.Regions[i].IsWarnedForNextShrink)
+                {
+                    warned = session.RingPlanner.Regions[i];
+                    break;
+                }
+            }
+            Assert.IsNotNull(warned, "进入 RingShrink 时必须存在预警淘汰区");
+            Assert.AreEqual(0f, warned.ShrinkProgress, 0.001f);
+
+            // 计算该区域某方向的 Voronoi 边界半径，取 80% 外围点与 0% 中心点
+            float boundaryR = session.RingPlanner.ComputeVoronoiBoundaryRadius(warned, 1f, 0f);
+            Vec3 centerPos = new Vec3(warned.Def.CenterX, 0f, warned.Def.CenterZ);
+            Vec3 outerPos = new Vec3(warned.Def.CenterX + boundaryR * 0.80f, 0f, warned.Def.CenterZ);
+
+            // 缩圈刚开始（0%）：中心与外围都尚未被毒圈吞没
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(centerPos), "缩圈 0% 时中心区应安全");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(outerPos), "缩圈 0% 时内侧 80% 位置应仍安全");
+
+            // 推进到缩圈 50%：外围 (80% R > 50% 安全半径) 已进蚀环，中心区 (0% R < 50% 安全半径) 仍安全
+            float halfDur = session.GetShrinkTransitionSeconds() * 0.5f;
+            session.Tick(halfDur, false);
+            Assert.AreEqual(V4DayPhase.RingShrink, session.Phase);
+            Assert.AreEqual(0.5f, warned.ShrinkProgress, 0.02f);
+            Assert.IsTrue(session.RingPlanner.IsPositionInPoison(outerPos), "缩圈 50% 时外围必须先被蚀环吞没");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(centerPos), "缩圈 50% 时中心必须仍然安全，体现外围向中心渐进");
+
+            // 推进到缩圈完成（100%）：该区域完全淘汰，中心也进入蚀环
+            session.Tick(halfDur + 0.5f, false);
+            Assert.IsTrue(warned.IsEliminated);
+            Assert.AreEqual(1f, warned.ShrinkProgress, 0.001f);
+            Assert.IsTrue(session.RingPlanner.IsPositionInPoison(centerPos), "缩圈 100% 后中心区进入蚀环");
+        }
     }
 }

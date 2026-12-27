@@ -35,6 +35,7 @@ namespace AiRougue.Core.V4.Data
         public V4TriggerEventKind EventKind;
         public float Threshold;
         public float BaseIcd;
+        public float TriggerEffectScale = 1.0f;
         public V4TargetFilter TargetFilter;
         public float RangeMeters;
 

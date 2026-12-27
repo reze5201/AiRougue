@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using AiRougue.Core.Combat;
 using AiRougue.Core.V4.Data;
 using AiRougue.Core.V4.Engine;
+using AiRougue.Core.V4.Expansion;
 
 namespace AiRougue.Core.V4.OpenWorld
 {
@@ -17,30 +18,30 @@ namespace AiRougue.Core.V4.OpenWorld
         {
             new V4FinalBossDef
             {
-                BossId = "final_boss_bone_sovereign",
-                DisplayName = "终局领主·骸骨裁决者",
-                Element = V4Element.Earth,
-                MaxHp = 1150f,
-                BaseDamage = 26f,
-                MechanicHint = "破妄重击（红圈击碎无敌）+ 死灵弹幕"
-            },
-            new V4FinalBossDef
-            {
-                BossId = "final_boss_venom_oracle",
-                DisplayName = "终局领主·蚀雾先知",
-                Element = V4Element.Poison,
-                MaxHp = 1050f,
-                BaseDamage = 24f,
-                MechanicHint = "毒环扩散 + 破妄重击（击碎无敌）"
-            },
-            new V4FinalBossDef
-            {
-                BossId = "final_boss_ash_titan",
-                DisplayName = "终局领主·灰烬泰坦",
+                BossId = "final_boss_ash_crown",
+                DisplayName = "焚稿相·烬冠王",
                 Element = V4Element.Fire,
-                MaxHp = 1280f,
-                BaseDamage = 30f,
-                MechanicHint = "炽焰冲锋 + 破妄重击（击碎无敌）"
+                MaxHp = 1260f,
+                BaseDamage = 29f,
+                MechanicHint = "“不完美的草稿，不如烧掉重写。”——破妄重击 + 熔金余烬"
+            },
+            new V4FinalBossDef
+            {
+                BossId = "final_boss_thousand_eyes",
+                DisplayName = "校世相·千目王",
+                Element = V4Element.Lightning,
+                MaxHp = 1120f,
+                BaseDamage = 25f,
+                MechanicHint = "“每一句都必须正确。”——破妄重击 + 青金审视雷环"
+            },
+            new V4FinalBossDef
+            {
+                BossId = "final_boss_faceless_dragon",
+                DisplayName = "留白相·无面王",
+                Element = V4Element.Ice,
+                MaxHp = 1180f,
+                BaseDamage = 26f,
+                MechanicHint = "“只要什么都不写，就不会再有人受伤。”——白页墨龙 + 霜墨弹幕"
             }
         };
 
@@ -49,6 +50,7 @@ namespace AiRougue.Core.V4.OpenWorld
         private readonly V4PoisonRingPlanner ringPlanner;
         private readonly V4DropTableService dropTable;
         private readonly V4PlayerRuntimeState playerState;
+        private readonly V4RunBuildState buildState;
         private readonly Random rng;
         private readonly List<V4PointOfInterest> pois = new List<V4PointOfInterest>(24);
 
@@ -68,6 +70,7 @@ namespace AiRougue.Core.V4.OpenWorld
         public V4PoisonRingPlanner RingPlanner { get { return ringPlanner; } }
         public V4DropTableService DropTable { get { return dropTable; } }
         public V4PlayerRuntimeState PlayerState { get { return playerState; } }
+        public V4RunBuildState BuildState { get { return buildState; } }
         public IReadOnlyList<V4PointOfInterest> Pois { get { return pois; } }
 
         public event Action<V4DayPhase, int> OnPhaseChanged;
@@ -93,6 +96,7 @@ namespace AiRougue.Core.V4.OpenWorld
                 CurrentMana = 100f,
                 Gold = 90
             };
+            buildState = new V4RunBuildState();
 
             HasReviveToken = true;
             CurrentDay = 1;
@@ -191,6 +195,9 @@ namespace AiRougue.Core.V4.OpenWorld
             else if (Phase == V4DayPhase.RingShrink)
             {
                 PhaseTimeRemaining -= deltaTime;
+                float dur = Math.Max(0.01f, GetShrinkTransitionSeconds());
+                float progress = Math.Max(0f, Math.Min(1f, 1f - (PhaseTimeRemaining / dur)));
+                ringPlanner.SetWarnedShrinkProgress(progress);
                 if (PhaseTimeRemaining <= 0f)
                 {
                     CommitShrinkAndAdvance();
@@ -216,6 +223,7 @@ namespace AiRougue.Core.V4.OpenWorld
 
             Phase = V4DayPhase.RingShrink;
             PhaseTimeRemaining = GetShrinkTransitionSeconds();
+            ringPlanner.SetWarnedShrinkProgress(0f);
             if (OnPhaseChanged != null) OnPhaseChanged(Phase, CurrentDay);
         }
 
@@ -312,6 +320,7 @@ namespace AiRougue.Core.V4.OpenWorld
             if (r == null) return;
             r.IsEliminated = isEliminated;
             r.IsWarnedForNextShrink = isWarned;
+            r.ShrinkProgress = isEliminated ? 1f : 0f;
             r.ShopCleanserStock = Math.Max(0, cleanserStock);
             r.AltarCompleted = altarCompleted;
             SyncShopPoiStock(regionId, r.ShopCleanserStock);
@@ -348,7 +357,8 @@ namespace AiRougue.Core.V4.OpenWorld
 
         public float GetCurrentPoisonDpsPerSecond()
         {
-            return playerState.MaxHp * V4PoisonRingPlanner.GetPoisonDpsPercent(ShrinkStage);
+            int effectiveStage = Phase == V4DayPhase.RingShrink ? Math.Max(1, ShrinkStage + 1) : ShrinkStage;
+            return playerState.MaxHp * V4PoisonRingPlanner.GetPoisonDpsPercent(effectiveStage);
         }
 
         private void EnterDayPhase(int day)

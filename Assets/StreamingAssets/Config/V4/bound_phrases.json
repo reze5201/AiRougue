@@ -16,7 +16,7 @@
       "bagSlots": 3,
       "sourceRegionId": "region_mist_swamp",
       "affixIds": ["T_MOVE", "E_ROLL_INV", "C_SLOW"],
-      "description": "强绑定：移动 5m + 幻影翻滚无敌 + 迟滞枷锁（-35%移速）。"
+      "description": "强绑定：移动 9.0m + 幻影翻滚无敌 + 迟滞枷锁（-35%移速）。"
     },
     {
       "id": "BP_VOLLEY",
@@ -179,6 +179,78 @@
       "sourceRegionId": "region_blight_woods",
       "affixIds": ["E_CHAIN_LIGHTNING", "M_ELEM_LIGHTNING", "C_FRAGILE"],
       "description": "强绑定：天雷链弧 + 天雷压制乘区 + 破绽显露。"
+    },
+    {
+      "id": "BP_SIEGE_TURRET",
+      "name": "稳如泰山",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_bone_wastes",
+      "affixIds": ["T_STAND", "E_EARTH_QUAKE", "C_ROOT_CAST"],
+      "description": "誓墨缚句：驻笔凝势 + 裂地震波 + 落笔生根（站桩阵地流）。"
+    },
+    {
+      "id": "BP_FINISHER_MARK",
+      "name": "重笔追魂",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_wind_highland",
+      "affixIds": ["T_COMBO_FINISHER", "E_ECHO_MARK", "M_CAST_FLOW"],
+      "description": "誓墨缚句：收势重笔 + 朱批追记 + 转折起承（三段重击挂印引爆）。"
+    },
+    {
+      "id": "BP_GOLD_STORM",
+      "name": "挥金如雨",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_scorch_volcano",
+      "affixIds": ["T_ATK", "E_GOLD_RAIN", "M_GOLD_GREED"],
+      "description": "誓墨缚句：挥刃之时 + 撒金成雨 + 点墨成金（资本墨金弹幕流）。"
+    },
+    {
+      "id": "BP_DECOY_BOOM",
+      "name": "金蝉脱壳",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_mist_swamp",
+      "affixIds": ["T_DODGE", "E_INK_CLONE", "E_MINION_BOOM"],
+      "description": "誓墨缚句：掠影闪避 + 墨影分身 + 殉爆指令（留假身嘲讽再引爆）。"
+    },
+    {
+      "id": "BP_MIRROR_GUARD",
+      "name": "借力打力",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_frost_tundra",
+      "affixIds": ["T_SHIELD_BREAK", "E_MIRROR_WARD", "E_SHIELD_PULSE"],
+      "description": "誓墨缚句：盾碎反震 + 回字墨镜 + 护盾脉冲（反震镜返坦克流）。"
+    },
+    {
+      "id": "BP_SAW_VORTEX",
+      "name": "墨锯绞杀",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_scorch_volcano",
+      "affixIds": ["T_CRIT", "E_CHAIN_SAW", "C_AMMO_RELOAD"],
+      "description": "誓墨缚句：破军会心 + 墨轮锯页 + 墨尽换毫（暴击推锯轮绞杀）。"
+    },
+    {
+      "id": "BP_COMBO_RUSH",
+      "name": "一气呵成",
+      "rarity": "Rare",
+      "bagSlots": 3,
+      "sourceRegionId": "region_wind_highland",
+      "affixIds": ["T_ATK", "E_SPLIT_SHOT", "M_COMBO_RHYTHM"],
+      "description": "誓墨缚句：挥刃之时 + 裂空齐射 + 文气连绵（连击叠伤弹幕流）。"
+    },
+    {
+      "id": "BP_STATUS_MARK",
+      "name": "批注追魂",
+      "rarity": "Epic",
+      "bagSlots": 3,
+      "sourceRegionId": "region_blight_woods",
+      "affixIds": ["T_ELEM_REACT", "E_ECHO_MARK", "M_STATUS_HUNTER"],
+      "description": "誓墨缚句：元素交响 + 朱批追记 + 乘瑕叠批（元素反应追爆流）。"
     }
   ]
 }

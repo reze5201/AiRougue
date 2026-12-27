@@ -1,5 +1,6 @@
 using System;
 using AiRougue.Core.V4.Data;
+using AiRougue.Core.V4.Story;
 using AiRougue.Runtime.Assets;
 using AiRougue.Runtime.Combat.Visual;
 using UnityEngine;
@@ -25,6 +26,7 @@ namespace AiRougue.Runtime.V4.Combat
         private V4CombatPoolManager manager;
         private Transform playerTransform;
         private SpriteBillboard billboard;
+        private RiggedCharacter2D characterRig;
 
         public int ActorId { get; private set; }
         public V4EnemyTier Tier { get; private set; }
@@ -52,7 +54,52 @@ namespace AiRougue.Runtime.V4.Combat
         private Vector3 shatterCenter;
         private GameObject shatterTelegraphGo;
 
+        // 朱批追记 (E_ECHO_MARK) + 终页试炼·勇者洛恩模式
+        private float echoMarkTimer;
+        private float echoStoredDamage;
+        private V4Element echoElement;
+        private V4LornTrialState lornState;
+
         public bool IsEnraged { get { return isEnraged; } }
+        public bool IsHeroLorn { get { return lornState != null; } }
+        public V4LornTrialState LornState { get { return lornState; } }
+
+        public void ConfigureAsHeroLorn(V4LornTrialState state)
+        {
+            lornState = state;
+            if (billboard != null)
+            {
+                billboard.SetBaseColor(new Color(0.88f, 0.94f, 1f, 1f));
+            }
+        }
+
+        public void ApplyEchoMark(float duration, V4Element elem)
+        {
+            if (echoMarkTimer > 0f && echoStoredDamage > 0f)
+            {
+                DetonateEchoMark();
+            }
+            echoMarkTimer = Mathf.Max(0.5f, duration);
+            echoStoredDamage = 0f;
+            echoElement = elem;
+            if (characterRig != null) characterRig.SetStatusTint(new Color(0.95f, 0.22f, 0.25f, 1f), 0.35f);
+            if (billboard != null) billboard.SetStatusTint(new Color(0.95f, 0.22f, 0.25f, 1f), 0.35f);
+        }
+
+        private void DetonateEchoMark()
+        {
+            float boom = Mathf.Max(18f, echoStoredDamage * 0.45f);
+            V4Element el = echoElement;
+            echoMarkTimer = 0f;
+            echoStoredDamage = 0f;
+            if (characterRig != null) characterRig.SetStatusTint(Color.white, 0f);
+            if (billboard != null) billboard.SetStatusTint(Color.white, 0f);
+            AnimatedShaderVfx.SpawnShockwave(transform.position, 3.6f, new Color(0.95f, 0.18f, 0.22f, 1f), 0.30f);
+            if (manager != null)
+            {
+                manager.ApplyAoeDamageToEnemies(transform.position, 3.6f, boom, el, 0f, true);
+            }
+        }
 
         public void Activate(
             V4CombatPoolManager poolManager,
@@ -95,6 +142,9 @@ namespace AiRougue.Runtime.V4.Combat
             isChargingShatter = false;
             isEnraged = false;
             shatterWindupTimer = 0f;
+            echoMarkTimer = 0f;
+            echoStoredDamage = 0f;
+            lornState = null;
             ClearShatterTelegraph();
 
             playerTransform = player;
@@ -112,13 +162,33 @@ namespace AiRougue.Runtime.V4.Combat
 
         private void EnsureVisual(string visualId, float scale, AssetCatalog catalog)
         {
+            bool useBossIllustration = Tier >= V4EnemyTier.NightBoss;
+            if (!useBossIllustration)
+            {
+                if (billboard != null) billboard.gameObject.SetActive(false);
+                if (characterRig == null)
+                {
+                    GameObject rigGo = new GameObject("RiggedVisual");
+                    rigGo.transform.SetParent(transform, false);
+                    characterRig = rigGo.AddComponent<RiggedCharacter2D>();
+                }
+                characterRig.gameObject.SetActive(true);
+                RigCharacterPreset preset;
+                RigWeaponVisualKind wpn;
+                ResolveEnemyRigPreset(BiomeElement, isRanged, out preset, out wpn);
+                characterRig.Initialize(preset, new Vector3(scale * 1.08f, scale * 1.08f, 1f), wpn);
+                characterRig.SetStatusTint(Color.white, 0f);
+                return;
+            }
+
+            if (characterRig != null) characterRig.gameObject.SetActive(false);
             if (billboard == null)
             {
                 GameObject vis = new GameObject("Visual");
                 vis.transform.SetParent(transform, false);
                 billboard = vis.AddComponent<SpriteBillboard>();
             }
-
+            billboard.gameObject.SetActive(true);
             billboard.SetBaseScale(new Vector3(scale, scale, 1f));
             bool hasRealArt = catalog != null && catalog.HasVisualSprite(visualId);
             Sprite sp = catalog != null
@@ -139,6 +209,20 @@ namespace AiRougue.Runtime.V4.Combat
             billboard.SetStatusTint(Color.white, 0f);
         }
 
+        private static void ResolveEnemyRigPreset(V4Element el, bool ranged, out RigCharacterPreset preset, out RigWeaponVisualKind weapon)
+        {
+            switch (el)
+            {
+                case V4Element.Earth: preset = RigCharacterPreset.BoneSoldier; weapon = ranged ? RigWeaponVisualKind.EnemyLantern : RigWeaponVisualKind.EnemySpear; break;
+                case V4Element.Poison: preset = RigCharacterPreset.SwampFrog; weapon = RigWeaponVisualKind.EnemyLantern; break;
+                case V4Element.Wind: preset = RigCharacterPreset.WindArcher; weapon = RigWeaponVisualKind.EnemyBow; break;
+                case V4Element.Lightning: preset = RigCharacterPreset.WoodBeetle; weapon = ranged ? RigWeaponVisualKind.EnemyLantern : RigWeaponVisualKind.EnemyClub; break;
+                case V4Element.Fire: preset = RigCharacterPreset.VolcanoGolem; weapon = RigWeaponVisualKind.EnemyClub; break;
+                case V4Element.Ice: preset = RigCharacterPreset.FrostGuard; weapon = RigWeaponVisualKind.EnemySpear; break;
+                default: preset = RigCharacterPreset.BoneSoldier; weapon = ranged ? RigWeaponVisualKind.EnemyBow : RigWeaponVisualKind.EnemySpear; break;
+            }
+        }
+
         private void Update()
         {
             if (!IsAlive || playerTransform == null) return;
@@ -146,6 +230,48 @@ namespace AiRougue.Runtime.V4.Combat
             if (dt <= 0f) return;
 
             if (attackTimer > 0f) attackTimer -= dt;
+
+            if (echoMarkTimer > 0f)
+            {
+                echoMarkTimer -= dt;
+                if (echoMarkTimer <= 0f)
+                {
+                    DetonateEchoMark();
+                    if (!IsAlive) return;
+                }
+            }
+
+            if (lornState != null)
+            {
+                bool breakWave, featherVolley;
+                lornState.Tick(dt, Time.time, out breakWave, out featherVolley);
+                if (breakWave)
+                {
+                    AnimatedShaderVfx.SpawnShockwave(transform.position, 9f, new Color(1f, 0.85f, 0.35f, 1f), 0.45f);
+                }
+                if (featherVolley && manager != null)
+                {
+                    Vector3 fDir = (playerTransform.position - transform.position);
+                    fDir.y = 0f;
+                    manager.SpawnEnemyRadialVolley(transform.position, fDir.sqrMagnitude > 0.01f ? fDir.normalized : Vector3.forward, 7, attackDamage, ActorId);
+                }
+                if (billboard != null)
+                {
+                    if (lornState.State == V4LornPhaseState.Mirror) billboard.SetStatusTint(new Color(0.35f, 0.78f, 1f, 1f), 0.55f);
+                    else if (lornState.State == V4LornPhaseState.Recover) billboard.SetStatusTint(new Color(0.35f, 0.95f, 0.55f, 1f), 0.35f);
+                    else billboard.SetStatusTint(Color.white, 0f);
+                }
+                if (lornState.State == V4LornPhaseState.Idle)
+                {
+                    Vector3 toP = playerTransform.position - transform.position;
+                    toP.y = 0f;
+                    if (toP.magnitude > 5.5f)
+                    {
+                        transform.position += toP.normalized * (moveSpeed * 0.7f * dt);
+                    }
+                }
+                return;
+            }
 
             if (isChargingShatter)
             {
@@ -166,16 +292,28 @@ namespace AiRougue.Runtime.V4.Combat
             if (rootTimer > 0f)
             {
                 rootTimer -= dt;
-                if (rootTimer <= 0f && billboard != null) billboard.SetStatusTint(Color.white, 0f);
+                if (rootTimer <= 0f)
+                {
+                    if (characterRig != null) characterRig.SetStatusTint(Color.white, 0f);
+                    if (billboard != null) billboard.SetStatusTint(Color.white, 0f);
+                }
                 if (Tier < V4EnemyTier.NightBoss) return;
             }
 
-            Vector3 toPlayer = playerTransform.position - transform.position;
-            toPlayer.y = 0f;
-            float dist = toPlayer.magnitude;
-            Vector3 dir = dist > 0.001f ? toPlayer / dist : Vector3.forward;
+            // 若附近存在嘲讽墨影分身（E_INK_CLONE），优先被吸引朝分身移动并攻击！
+            V4SummonActor tauntDecoy = manager != null ? manager.FindNearestDecoy(transform.position, 11f) : null;
+            Vector3 targetWorldPos = tauntDecoy != null ? tauntDecoy.transform.position : playerTransform.position;
 
-            if (billboard != null && Mathf.Abs(dir.x) > 0.01f) billboard.SetFacingRight(dir.x >= 0f);
+            Vector3 toTarget = targetWorldPos - transform.position;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+            Vector3 dir = dist > 0.001f ? toTarget / dist : Vector3.forward;
+
+            if (Mathf.Abs(dir.x) > 0.01f)
+            {
+                if (characterRig != null && characterRig.gameObject.activeSelf) characterRig.SetFacingRight(dir.x >= 0f);
+                if (billboard != null && billboard.gameObject.activeSelf) billboard.SetFacingRight(dir.x >= 0f);
+            }
 
             if (Tier >= V4EnemyTier.NightBoss)
             {
@@ -185,7 +323,7 @@ namespace AiRougue.Runtime.V4.Combat
                     bossPatternTimer = Tier == V4EnemyTier.FinalBoss ? 3.2f : 2.8f;
                     if (Tier == V4EnemyTier.FinalBoss && dist <= 9.5f)
                     {
-                        BeginShatterTelegraph(playerTransform.position);
+                        BeginShatterTelegraph(targetWorldPos);
                         return;
                     }
                     else if (manager != null)
@@ -206,7 +344,8 @@ namespace AiRougue.Runtime.V4.Combat
             else if (attackTimer <= 0f)
             {
                 attackTimer = attackCooldown;
-                if (billboard != null) billboard.TriggerAttackLunge(dir, 0.14f);
+                if (characterRig != null && characterRig.gameObject.activeSelf) characterRig.TriggerAttack(0, isRanged, 0.28f);
+                if (billboard != null && billboard.gameObject.activeSelf) billboard.TriggerAttackLunge(dir, 0.14f);
 
                 if (isRanged && manager != null)
                 {
@@ -214,15 +353,22 @@ namespace AiRougue.Runtime.V4.Combat
                 }
                 else if (manager != null)
                 {
-                    // 若附近有骨偶随从挡在近处，也会攻击随从从而触发 L_ALLY_HURT（痛觉共享律）
-                    V4SummonActor nearbySummon = manager.FindNearestSummon(transform.position, attackRange + 0.8f);
-                    if (nearbySummon != null)
+                    if (tauntDecoy != null)
                     {
-                        nearbySummon.TakeDamage(attackDamage * 0.7f, ActorId);
+                        tauntDecoy.TakeDamage(attackDamage, ActorId);
                     }
                     else
                     {
-                        manager.DamagePlayerFromEnemy(attackDamage, ActorId, false);
+                        // 若附近有骨偶随从挡在近处，也会攻击随从从而触发 L_ALLY_HURT（痛觉共享律）
+                        V4SummonActor nearbySummon = manager.FindNearestSummon(transform.position, attackRange + 0.8f);
+                        if (nearbySummon != null)
+                        {
+                            nearbySummon.TakeDamage(attackDamage * 0.7f, ActorId);
+                        }
+                        else
+                        {
+                            manager.DamagePlayerFromEnemy(attackDamage, ActorId, false);
+                        }
                     }
                 }
             }
@@ -310,9 +456,31 @@ namespace AiRougue.Runtime.V4.Combat
         {
             if (!IsAlive || amount <= 0f) return;
 
-            // 结算 6 元素循环克制 / 同系共鸣，并通知 V4SentenceEngine 触发 T_ELEM_REACT
-            float elemMult = V4ElementUtil.ComputeElementMultiplier(hitElement, BiomeElement, PreStatusElement);
+            // 结算 6 元素循环克制 / 同系共鸣（洛恩无元素免疫）
+            float elemMult = lornState != null ? 1.0f : V4ElementUtil.ComputeElementMultiplier(hitElement, BiomeElement, PreStatusElement);
             float finalDamage = amount * elemMult;
+            bool isWeak = elemMult >= V4ElementUtil.CounterMultiplier - 0.01f;
+
+            // 洛恩终页试炼：镜返与自适应上限过滤
+            if (lornState != null)
+            {
+                float reflectDmg;
+                finalDamage = lornState.FilterIncomingDamageToLorn(finalDamage, Time.time, out reflectDmg);
+                if (reflectDmg > 0f && manager != null && playerTransform != null)
+                {
+                    Vector3 rDir = playerTransform.position - transform.position;
+                    rDir.y = 0f;
+                    manager.SpawnProjectile(false, transform.position + Vector3.up * 0.55f,
+                        rDir.sqrMagnitude > 0.001f ? rDir.normalized : Vector3.forward,
+                        9.2f, 15f, reflectDmg, 0.45f, 0, V4Element.Ice, new Color(0.35f, 0.85f, 1f, 1f), ActorId);
+                }
+                if (finalDamage <= 0.01f)
+                {
+                    if (billboard != null) billboard.TriggerHitFlash(new Color(0.35f, 0.85f, 1f, 1f), 0.10f);
+                    return;
+                }
+            }
+
             if (hitElement != V4Element.None && elemMult >= V4ElementUtil.ResonanceMultiplier - 0.01f && manager != null)
             {
                 manager.NotifyElementReaction(this, hitElement);
@@ -320,11 +488,23 @@ namespace AiRougue.Runtime.V4.Combat
 
             if (hitElement != V4Element.None) PreStatusElement = hitElement;
 
+            if (echoMarkTimer > 0f)
+            {
+                echoStoredDamage += finalDamage;
+            }
+
             CurrentHp = Mathf.Max(0f, CurrentHp - finalDamage);
-            if (billboard != null) billboard.TriggerHitFlash(isCrit ? Color.yellow : Color.white, 0.08f);
+            Color flashCol = isCrit ? Color.yellow : Color.white;
+            if (characterRig != null && characterRig.gameObject.activeSelf) characterRig.TriggerHitFlash(flashCol, 0.09f);
+            if (billboard != null && billboard.gameObject.activeSelf) billboard.TriggerHitFlash(flashCol, 0.08f);
+            if (manager != null) manager.NotifyEnemyDamaged(this, finalDamage, isCrit, isWeak);
 
             if (CurrentHp <= 0f)
             {
+                if (echoMarkTimer > 0f && echoStoredDamage > 0f)
+                {
+                    DetonateEchoMark();
+                }
                 ClearShatterTelegraph();
                 gameObject.SetActive(false);
                 if (manager != null) manager.NotifyEnemyDied(this, canTriggerDeathEvent);

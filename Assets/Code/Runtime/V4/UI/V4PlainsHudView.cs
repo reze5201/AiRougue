@@ -3,6 +3,7 @@ using AiRougue.Core.V4.Engine;
 using AiRougue.Core.V4.OpenWorld;
 using AiRougue.Runtime.V4.App;
 using AiRougue.Runtime.V4.Combat;
+using AiRougue.Runtime.V4.UI.Persona;
 using UnityEngine;
 
 namespace AiRougue.Runtime.V4.UI
@@ -10,10 +11,12 @@ namespace AiRougue.Runtime.V4.UI
     /// <summary>
     /// V4 主界面 HUD（大字号高对比清晰版）：昼夜与毒圈顶部状态条、玩家血/耐力/法力/等级/不灭信物/无敌状态、
     /// 右上角全链路溯源与安全阀拦截实时日志、底部交互提示与快捷键条。
+    /// 默认自动挂载程序化 P5R/P3R 动效 UGUI 总控器 PersonaUiRoot；关闭 usePersonaMotionUi 时回退至原版 IMGUI。
     /// </summary>
     public sealed class V4PlainsHudView : MonoBehaviour
     {
         [SerializeField] private V4PlainsRunManager runManager;
+        [SerializeField] private bool usePersonaMotionUi = true;
 
         private Texture2D darkBgTex;
         private GUIStyle boxStyle;
@@ -26,10 +29,17 @@ namespace AiRougue.Runtime.V4.UI
         private void Awake()
         {
             if (runManager == null) runManager = GetComponent<V4PlainsRunManager>();
+            if (usePersonaMotionUi && runManager != null)
+            {
+                PersonaUiRoot persona = GetComponent<PersonaUiRoot>();
+                if (persona == null) persona = gameObject.AddComponent<PersonaUiRoot>();
+                persona.Initialize(runManager);
+            }
         }
 
         private void OnGUI()
         {
+            if (PersonaUiRoot.IsActive) return;
             if (runManager == null || runManager.IsStartMenuOpen || runManager.Session == null)
             {
                 if (runManager != null && !string.IsNullOrEmpty(runManager.LoadError))

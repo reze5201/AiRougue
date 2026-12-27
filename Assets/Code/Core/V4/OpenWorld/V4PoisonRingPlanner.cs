@@ -87,13 +87,78 @@ namespace AiRougue.Core.V4.OpenWorld
         {
             V4RegionRuntimeState r = GetRegionAtPosition(pos);
             if (r == null) return true;
-            if (r.IsEliminated) return true;
+            if (r.IsEliminated || r.ShrinkProgress >= 0.999f) return true;
 
-            // 超出当前生态区外缘过远也视为毒雾外缘
             float dx = pos.X - r.Def.CenterX;
             float dz = pos.Z - r.Def.CenterZ;
+            float distSq = dx * dx + dz * dz;
+
+            // 正在渐进缩圈的预警区：蚀环从本区 Voronoi 外围平滑向中心推进！
+            if (r.ShrinkProgress > 0.001f)
+            {
+                float dist = (float)Math.Sqrt(distSq);
+                float dirX = dist > 0.0001f ? dx / dist : 1f;
+                float dirZ = dist > 0.0001f ? dz / dist : 0f;
+                float boundaryR = ComputeVoronoiBoundaryRadius(r, dirX, dirZ);
+                float safeInnerRadius = boundaryR * Math.Max(0f, 1f - r.ShrinkProgress);
+                if (dist >= safeInnerRadius)
+                {
+                    return true;
+                }
+            }
+
+            // 超出当前生态区外缘过远也视为蚀环外缘
             float maxDist = r.Def.Radius * 1.42f;
-            return (dx * dx + dz * dz) > (maxDist * maxDist);
+            return distSq > (maxDist * maxDist);
+        }
+
+        /// <summary>
+        /// 计算指定区域沿单位方向 (dirX, dirZ) 到 Voronoi 边界或区域外半径的精确距离（与 3D 渐进缩环网格 100% 同源）。
+        /// </summary>
+        public float ComputeVoronoiBoundaryRadius(V4RegionRuntimeState target, float dirX, float dirZ)
+        {
+            if (target == null || target.Def == null) return 60f;
+            float rMax = target.Def.Radius;
+            float cx = target.Def.CenterX;
+            float cz = target.Def.CenterZ;
+            for (int i = 0; i < regions.Count; i++)
+            {
+                V4RegionRuntimeState other = regions[i];
+                if (other == target || other.Def == null) continue;
+                float ox = other.Def.CenterX - cx;
+                float oz = other.Def.CenterZ - cz;
+                float proj = dirX * ox + dirZ * oz;
+                if (proj > 0.001f)
+                {
+                    float distSq = ox * ox + oz * oz;
+                    float bisectorDist = distSq / (2f * proj);
+                    if (bisectorDist < rMax) rMax = bisectorDist;
+                }
+            }
+            return Math.Max(4f, rMax);
+        }
+
+        /// <summary>
+        /// 更新所有预警区域的渐进缩圈进度（0→1，从外围向中心推进）。
+        /// </summary>
+        public void SetWarnedShrinkProgress(float progress01)
+        {
+            float clamped = Math.Max(0f, Math.Min(1f, progress01));
+            for (int i = 0; i < regions.Count; i++)
+            {
+                if (regions[i].IsEliminated)
+                {
+                    regions[i].ShrinkProgress = 1f;
+                }
+                else if (regions[i].IsWarnedForNextShrink)
+                {
+                    regions[i].ShrinkProgress = clamped;
+                }
+                else
+                {
+                    regions[i].ShrinkProgress = 0f;
+                }
+            }
         }
 
         /// <summary>
@@ -169,6 +234,7 @@ namespace AiRougue.Core.V4.OpenWorld
                 {
                     regions[i].IsEliminated = true;
                     regions[i].IsWarnedForNextShrink = false;
+                    regions[i].ShrinkProgress = 1f;
                     eliminated.Add(regions[i].Def.Id);
                 }
             }
@@ -201,6 +267,7 @@ namespace AiRougue.Core.V4.OpenWorld
             for (int i = 0; i < regions.Count; i++)
             {
                 regions[i].IsWarnedForNextShrink = false;
+                if (!regions[i].IsEliminated) regions[i].ShrinkProgress = 0f;
             }
         }
 

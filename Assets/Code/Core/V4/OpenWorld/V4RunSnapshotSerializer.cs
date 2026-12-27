@@ -6,6 +6,7 @@ using AiRougue.Core.Combat;
 using AiRougue.Core.Data;
 using AiRougue.Core.V4.Data;
 using AiRougue.Core.V4.Engine;
+using AiRougue.Core.V4.Expansion;
 
 namespace AiRougue.Core.V4.OpenWorld
 {
@@ -23,7 +24,7 @@ namespace AiRougue.Core.V4.OpenWorld
             V4PlayerRuntimeState p = session.PlayerState;
 
             sb.Append("{");
-            sb.Append("\"version\":1,");
+            sb.Append("\"version\":2,");
             sb.Append("\"mode\":").Append((int)session.Mode).Append(",");
             sb.Append("\"currentDay\":").Append(session.CurrentDay).Append(",");
             sb.Append("\"phase\":").Append((int)session.Phase).Append(",");
@@ -40,9 +41,35 @@ namespace AiRougue.Core.V4.OpenWorld
             sb.Append("\"z\":").Append(Fmt(p.Position.Z)).Append(",");
             sb.Append("\"hp\":").Append(Fmt(p.CurrentHp)).Append(",");
             sb.Append("\"maxHp\":").Append(Fmt(p.MaxHp)).Append(",");
+            sb.Append("\"stamina\":").Append(Fmt(p.CurrentStamina)).Append(",");
+            sb.Append("\"maxStamina\":").Append(Fmt(p.MaxStamina)).Append(",");
+            sb.Append("\"mana\":").Append(Fmt(p.CurrentMana)).Append(",");
+            sb.Append("\"maxMana\":").Append(Fmt(p.MaxMana)).Append(",");
+            sb.Append("\"shield\":").Append(Fmt(p.CurrentShield)).Append(",");
+            sb.Append("\"localBonus\":").Append(Fmt(p.LocalAdditiveBonus)).Append(",");
             sb.Append("\"gold\":").Append(p.Gold).Append(",");
             sb.Append("\"level\":").Append(session.Engine.Leveling.Level).Append(",");
             sb.Append("\"xp\":").Append(session.Engine.Leveling.CurrentXp);
+            sb.Append("},");
+
+            // BuildState (职业、锁定武器、器铭、秘宝、升级赐福加成、已点亮称号)
+            V4RunBuildState bs = session.BuildState;
+            sb.Append("\"build\":{");
+            sb.Append("\"archetype\":").Append(Quote(bs.SelectedArchetypeId)).Append(",");
+            sb.Append("\"lockedWeapon\":").Append(Quote(bs.LockedWeaponCarrierId)).Append(",");
+            sb.Append("\"weaponLocked\":").Append(bs.IsWeaponLocked ? "true" : "false").Append(",");
+            sb.Append("\"activeMod\":").Append(Quote(bs.ActiveWeaponModId ?? string.Empty)).Append(",");
+            sb.Append("\"atkSpd\":").Append(Fmt(bs.AttackSpeedBonus)).Append(",");
+            sb.Append("\"moveSpd\":").Append(Fmt(bs.MoveSpeedBonus)).Append(",");
+            sb.Append("\"critChance\":").Append(Fmt(bs.CritChanceBonus)).Append(",");
+            sb.Append("\"critDmg\":").Append(Fmt(bs.CritDamageBonus)).Append(",");
+            sb.Append("\"castShield\":").Append(Fmt(bs.CastShieldBonus)).Append(",");
+            sb.Append("\"maxShield\":").Append(Fmt(bs.MaxShieldBonus)).Append(",");
+            sb.Append("\"dmgRed\":").Append(Fmt(bs.DamageReductionBonus)).Append(",");
+            sb.Append("\"stamRegen\":").Append(Fmt(bs.StaminaRegenBonus)).Append(",");
+            sb.Append("\"relics\":"); AppendStringSet(sb, bs.OwnedRelics); sb.Append(",");
+            sb.Append("\"mods\":"); AppendStringSet(sb, bs.UnlockedWeaponMods); sb.Append(",");
+            sb.Append("\"titles\":"); AppendStringSet(sb, bs.UnlockedBuildTitles);
             sb.Append("},");
 
             // Regions
@@ -140,10 +167,41 @@ namespace AiRougue.Core.V4.OpenWorld
             session.PlayerState.Position = new Vec3(JsonReader.GetFloat(pObj, "x", false, 0f), 0f, JsonReader.GetFloat(pObj, "z", false, 0f));
             session.PlayerState.MaxHp = JsonReader.GetFloat(pObj, "maxHp", false, 150f);
             session.PlayerState.CurrentHp = JsonReader.GetFloat(pObj, "hp", false, session.PlayerState.MaxHp);
+            session.PlayerState.MaxStamina = JsonReader.GetFloat(pObj, "maxStamina", false, 100f);
+            session.PlayerState.CurrentStamina = JsonReader.GetFloat(pObj, "stamina", false, session.PlayerState.MaxStamina);
+            session.PlayerState.MaxMana = JsonReader.GetFloat(pObj, "maxMana", false, 100f);
+            session.PlayerState.CurrentMana = JsonReader.GetFloat(pObj, "mana", false, session.PlayerState.MaxMana);
+            session.PlayerState.CurrentShield = JsonReader.GetFloat(pObj, "shield", false, 0f);
+            session.PlayerState.LocalAdditiveBonus = JsonReader.GetFloat(pObj, "localBonus", false, 0f);
             session.PlayerState.Gold = JsonReader.GetInt(pObj, "gold", false, 0);
             session.Engine.Leveling.SetLevelForTest(JsonReader.GetInt(pObj, "level", false, 1));
             int xp = JsonReader.GetInt(pObj, "xp", false, 0);
             if (xp > 0) session.Engine.Leveling.AddXp(xp);
+
+            // 恢复扩充构筑状态（向后兼容 v1 存档）
+            Dictionary<string, object> bObj = JsonReader.GetObject(root, "build", false);
+            if (bObj != null)
+            {
+                V4RunBuildState bs = session.BuildState;
+                bs.SelectedArchetypeId = JsonReader.GetString(bObj, "archetype", false, "apprentice");
+                bs.LockedWeaponCarrierId = JsonReader.GetString(bObj, "lockedWeapon", false, "carrier_twin_daggers");
+                bs.IsWeaponLocked = JsonReader.GetBool(bObj, "weaponLocked", false, true);
+                string activeMod = JsonReader.GetString(bObj, "activeMod", false, string.Empty);
+                bs.ActiveWeaponModId = string.IsNullOrEmpty(activeMod) ? null : activeMod;
+                bs.AttackSpeedBonus = JsonReader.GetFloat(bObj, "atkSpd", false, 0f);
+                bs.MoveSpeedBonus = JsonReader.GetFloat(bObj, "moveSpd", false, 0f);
+                bs.CritChanceBonus = JsonReader.GetFloat(bObj, "critChance", false, 0f);
+                bs.CritDamageBonus = JsonReader.GetFloat(bObj, "critDmg", false, 0f);
+                bs.CastShieldBonus = JsonReader.GetFloat(bObj, "castShield", false, 0f);
+                bs.MaxShieldBonus = JsonReader.GetFloat(bObj, "maxShield", false, 0f);
+                bs.DamageReductionBonus = JsonReader.GetFloat(bObj, "dmgRed", false, 0f);
+                bs.StaminaRegenBonus = JsonReader.GetFloat(bObj, "stamRegen", false, 0f);
+                ReadStringSet(JsonReader.GetArray(bObj, "relics", false), bs.OwnedRelics);
+                ReadStringSet(JsonReader.GetArray(bObj, "mods", false), bs.UnlockedWeaponMods);
+                ReadStringSet(JsonReader.GetArray(bObj, "titles", false), bs.UnlockedBuildTitles);
+                session.PlayerState.HasOathSealRelic = bs.HasRelic("R_OATH_SEAL");
+                session.PlayerState.MaxShield = bs.ComputeEffectiveMaxShield(session.PlayerState);
+            }
 
             List<object> regArr = JsonReader.GetArray(root, "regions", false);
             if (regArr != null)
@@ -252,7 +310,37 @@ namespace AiRougue.Core.V4.OpenWorld
                 }
             }
 
+            if (session.BuildState.HasRelic("R_OATH_SEAL"))
+            {
+                session.Engine.SetOathSealRelicActive(true);
+            }
+            session.BuildState.RefreshBuildTitles(session.Engine.Carriers);
+
             return session;
+        }
+
+        private static void AppendStringSet(StringBuilder sb, HashSet<string> set)
+        {
+            sb.Append("[");
+            int idx = 0;
+            foreach (string s in set)
+            {
+                if (idx > 0) sb.Append(",");
+                sb.Append(Quote(s));
+                idx++;
+            }
+            sb.Append("]");
+        }
+
+        private static void ReadStringSet(List<object> arr, HashSet<string> target)
+        {
+            target.Clear();
+            if (arr == null) return;
+            for (int i = 0; i < arr.Count; i++)
+            {
+                string s = arr[i] as string;
+                if (!string.IsNullOrEmpty(s)) target.Add(s);
+            }
         }
 
         private static List<V4EquippedAffix> CollectCarrierAffixes(V4CarrierInstance c)

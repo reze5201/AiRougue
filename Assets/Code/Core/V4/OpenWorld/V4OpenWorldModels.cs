@@ -47,6 +47,10 @@ namespace AiRougue.Core.V4.OpenWorld
         public V4RegionDef Def;
         public bool IsEliminated;
         public bool IsWarnedForNextShrink;
+        /// <summary>
+        /// 渐进缩圈进度（0 = 未缩，0~1 = 正在从本区外围向中心推进蚀环，1 = 彻底褪稿淘汰）。
+        /// </summary>
+        public float ShrinkProgress;
         public int ShopCleanserStock;
         public bool AltarCompleted;
     }

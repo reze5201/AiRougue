@@ -20,7 +20,11 @@ namespace AiRougue.Runtime.V4.Combat
         private static readonly Plane GroundPlane = new Plane(Vector3.up, Vector3.zero);
 
         private CharacterController characterController;
+        private RiggedCharacter2D characterRig;
         private SpriteBillboard billboard;
+        private SpriteBillboard ajuBillboard;
+        private Transform ajuTransform;
+        private int animComboStep;
         private TopDownCameraFollow cameraFollow;
         private UnityEngine.Camera aimCamera;
         private AssetCatalog assetCatalog;
@@ -30,6 +34,7 @@ namespace AiRougue.Runtime.V4.Combat
         private V4CarrierInstance weaponCarrier;
 
         private Vector3 aimDirection = Vector3.forward;
+        private Vector3 aimWorldPoint = Vector3.zero;
         private Vector3 lastMoveDirection = Vector3.forward;
         private float baseMoveSpeed = 6.2f;
         private float attackCooldownRemaining;
@@ -37,6 +42,12 @@ namespace AiRougue.Runtime.V4.Combat
         private float slowRemaining;
         private float fragileAmount;
         private float fragileRemaining;
+        private float selfRootRemaining;
+
+        public float ExternalMoveSpeedMultiplier { get; set; }
+        public float ExternalAttackSpeedMultiplier { get; set; }
+        public bool IsStandingStill { get; private set; }
+        public Vector3 AimWorldPoint { get { return aimWorldPoint; } }
 
         // 翻滚平滑插值状态（翻滚位移不计入 T_MOVE）
         private float rollTimer;
@@ -50,6 +61,7 @@ namespace AiRougue.Runtime.V4.Combat
         public event Action<float, bool> OnDisplacementStep; // (meters, isDisplacementSkill)
         public event Action<Vector3, Vector3, V4CarrierInstance> OnPrimaryAttack;
         public event Action OnActiveSkillPressed;
+        public event Action<float> OnShieldAbsorbed;
 
         public void Initialize(
             V4PlayerRuntimeState runtimeState,
@@ -86,9 +98,14 @@ namespace AiRougue.Runtime.V4.Combat
         public void SetWeaponCarrier(V4CarrierInstance weapon)
         {
             weaponCarrier = weapon;
+            if (weapon != null && characterRig != null)
+            {
+                characterRig.SetWeaponByCarrierId(weapon.Def.Id);
+            }
             if (weapon != null && billboard != null && assetCatalog != null)
             {
-                billboard.SetSprite(assetCatalog.GetVisualSprite(weapon.Def.VisualId));
+                string visId = assetCatalog.HasVisualSprite("hero_yubai") ? "hero_yubai" : weapon.Def.VisualId;
+                billboard.SetSprite(assetCatalog.GetVisualSprite(visId));
             }
         }
 
@@ -111,6 +128,11 @@ namespace AiRougue.Runtime.V4.Combat
             rollTimer = rollDuration;
             rollVelocity = dir * (distance / rollDuration);
 
+            if (characterRig != null)
+            {
+                characterRig.TriggerRoll(rollDuration);
+                if (invulnGranted) characterRig.TriggerHitFlash(new Color(0.55f, 0.95f, 1f, 1f), 0.16f);
+            }
             if (billboard != null)
             {
                 billboard.TriggerAttackLunge(dir, 0.18f);
@@ -149,6 +171,24 @@ namespace AiRougue.Runtime.V4.Combat
                 fragileAmount = Mathf.Clamp(Mathf.Max(fragileAmount, value), 0f, 1.0f);
                 fragileRemaining = Mathf.Max(fragileRemaining, duration);
             }
+            else if (costType == V4CostType.SelfRoot)
+            {
+                selfRootRemaining = Mathf.Max(selfRootRemaining, duration > 0f ? duration : value);
+            }
+        }
+
+        public void DashForward(Vector3 dir, float distance)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.001f) dir = aimDirection;
+            dir.Normalize();
+            MoveInternal(dir * distance);
+            SyncStateTransform();
+        }
+
+        public void OverrideAttackCooldown(float seconds)
+        {
+            attackCooldownRemaining = Mathf.Max(0.08f, seconds);
         }
 
         public float ApplyIncomingEnemyDamage(float rawDamage, float now, bool isShatterSlam, out bool dodgedByInvuln)
@@ -160,11 +200,13 @@ namespace AiRougue.Runtime.V4.Combat
             {
                 // 终局 Boss 破妄重击：击碎无敌并施加 2s 封锁
                 safetyGuard.ShatterInvulnerability(now, 2.0f);
+                if (characterRig != null) characterRig.TriggerHitFlash(new Color(1f, 0.15f, 0.25f, 1f), 0.2f);
                 if (billboard != null) billboard.TriggerHitFlash(new Color(1f, 0.15f, 0.25f, 1f), 0.2f);
             }
             else if (safetyGuard != null && safetyGuard.IsInvulnerableAt(now))
             {
                 dodgedByInvuln = true;
+                if (characterRig != null) characterRig.TriggerHitFlash(new Color(0.6f, 0.96f, 1f, 1f), 0.07f);
                 if (billboard != null) billboard.TriggerHitFlash(new Color(0.6f, 0.96f, 1f, 1f), 0.07f);
                 return 0f;
             }
@@ -176,12 +218,17 @@ namespace AiRougue.Runtime.V4.Combat
                 float absorbed = Mathf.Min(state.CurrentShield, finalDmg);
                 state.CurrentShield -= absorbed;
                 finalDmg -= absorbed;
+                if (absorbed > 0f && OnShieldAbsorbed != null)
+                {
+                    OnShieldAbsorbed(absorbed);
+                }
             }
 
             if (finalDmg > 0f)
             {
                 state.CurrentHp = Mathf.Max(0f, state.CurrentHp - finalDmg);
             }
+            if (characterRig != null) characterRig.TriggerHitFlash(Color.red, 0.10f);
             if (billboard != null) billboard.TriggerHitFlash(Color.red, 0.09f);
             if (cameraFollow != null) cameraFollow.AddShake(0.14f, 0.10f);
             return finalDmg;
@@ -194,15 +241,17 @@ namespace AiRougue.Runtime.V4.Combat
         {
             if (!IsAlive || damage <= 0f) return 0f;
             state.CurrentHp = Mathf.Max(0f, state.CurrentHp - damage);
+            if (characterRig != null) characterRig.SetStatusTint(new Color(0.95f, 0.95f, 0.92f, 1f), 0.40f);
             if (billboard != null)
             {
-                billboard.SetStatusTint(new Color(0.68f, 0.28f, 0.95f, 1f), 0.35f);
+                billboard.SetStatusTint(new Color(0.95f, 0.95f, 0.92f, 1f), 0.40f);
             }
             return damage;
         }
 
         public void TriggerReviveFlash()
         {
+            if (characterRig != null) characterRig.TriggerHitFlash(new Color(1f, 0.92f, 0.38f, 1f), 0.35f);
             if (billboard != null)
             {
                 billboard.TriggerHitFlash(new Color(1f, 0.92f, 0.38f, 1f), 0.35f);
@@ -237,18 +286,19 @@ namespace AiRougue.Runtime.V4.Combat
                 fragileRemaining -= dt;
                 if (fragileRemaining <= 0f) fragileAmount = 0f;
             }
-
-            // 无敌帧期间给纸片人叠加淡青残影高亮
-            if (billboard != null && safetyGuard != null)
+            if (selfRootRemaining > 0f)
             {
-                if (safetyGuard.IsInvulnerableAt(Time.time))
-                {
-                    billboard.SetStatusTint(new Color(0.45f, 0.95f, 1f, 1f), 0.45f);
-                }
-                else
-                {
-                    billboard.SetStatusTint(Color.white, 0f);
-                }
+                selfRootRemaining = Mathf.Max(0f, selfRootRemaining - dt);
+            }
+
+            // 无敌帧期间给 2D 骨骼角色叠加淡青残影高亮
+            if (safetyGuard != null)
+            {
+                bool inv = safetyGuard.IsInvulnerableAt(Time.time);
+                Color stCol = inv ? new Color(0.45f, 0.95f, 1f, 1f) : Color.white;
+                float stAmt = inv ? 0.45f : 0f;
+                if (characterRig != null) characterRig.SetStatusTint(stCol, stAmt);
+                if (billboard != null) billboard.SetStatusTint(stCol, stAmt);
             }
 
             UpdateAimDirection();
@@ -280,11 +330,13 @@ namespace AiRougue.Runtime.V4.Combat
             if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) v += 1f;
 
             Vector3 move = new Vector3(h, 0f, v);
-            if (move.sqrMagnitude > 0.0001f)
+            if (move.sqrMagnitude > 0.0001f && selfRootRemaining <= 0f)
             {
+                IsStandingStill = false;
                 move.Normalize();
                 lastMoveDirection = move;
-                float effectiveSpeed = baseMoveSpeed * (1f - slowAmount);
+                float extMult = ExternalMoveSpeedMultiplier > 0.1f ? ExternalMoveSpeedMultiplier : 1f;
+                float effectiveSpeed = baseMoveSpeed * extMult * (1f - slowAmount);
                 Vector3 delta = move * (effectiveSpeed * dt);
                 Vector3 before = transform.position;
                 MoveInternal(delta);
@@ -296,15 +348,26 @@ namespace AiRougue.Runtime.V4.Combat
                     OnDisplacementStep(moved, false);
                 }
             }
+            else
+            {
+                IsStandingStill = true;
+            }
         }
 
         private void UpdateCombatInput()
         {
             if (Input.GetMouseButton(0) && attackCooldownRemaining <= 0f && weaponCarrier != null)
             {
-                float atkSpeed = weaponCarrier.Def.BaseAttackSpeed > 0.1f ? weaponCarrier.Def.BaseAttackSpeed : 1.5f;
+                float extAtk = ExternalAttackSpeedMultiplier > 0.1f ? ExternalAttackSpeedMultiplier : 1f;
+                float atkSpeed = (weaponCarrier.Def.BaseAttackSpeed > 0.1f ? weaponCarrier.Def.BaseAttackSpeed : 1.5f) * extAtk;
                 attackCooldownRemaining = 1f / atkSpeed;
 
+                bool isRanged = weaponCarrier.Def.BaseAttackRange >= 6.0f;
+                if (characterRig != null)
+                {
+                    characterRig.TriggerAttack(animComboStep, isRanged, Mathf.Min(0.32f, attackCooldownRemaining * 0.95f));
+                    animComboStep = (animComboStep + 1) % 3;
+                }
                 if (billboard != null)
                 {
                     billboard.TriggerAttackLunge(aimDirection, 0.13f);
@@ -316,7 +379,7 @@ namespace AiRougue.Runtime.V4.Combat
                 }
             }
 
-            if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.Space))
+            if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(1))
             {
                 if (OnActiveSkillPressed != null)
                 {
@@ -339,6 +402,7 @@ namespace AiRougue.Runtime.V4.Combat
                 if (GroundPlane.Raycast(ray, out enter))
                 {
                     Vector3 hit = ray.GetPoint(enter);
+                    aimWorldPoint = new Vector3(hit.x, 0f, hit.z);
                     Vector3 delta = hit - transform.position;
                     delta.y = 0f;
                     if (delta.sqrMagnitude > 0.001f)
@@ -348,9 +412,23 @@ namespace AiRougue.Runtime.V4.Combat
                 }
             }
 
+            if (characterRig != null)
+            {
+                characterRig.SetFacingRight(aimDirection.x >= 0f);
+            }
             if (billboard != null)
             {
                 billboard.SetFacingRight(aimDirection.x >= 0f);
+            }
+
+            // 句读灵·阿句肩侧悬浮轻飘伴随
+            if (ajuTransform != null)
+            {
+                float side = aimDirection.x >= 0f ? -0.92f : 0.92f;
+                float bob = Mathf.Sin(Time.time * 3.8f) * 0.14f;
+                Vector3 targetLocal = new Vector3(side, 0.86f + bob, -0.35f);
+                ajuTransform.localPosition = Vector3.Lerp(ajuTransform.localPosition, targetLocal, Time.deltaTime * 8f);
+                if (ajuBillboard != null) ajuBillboard.SetFacingRight(aimDirection.x >= 0f);
             }
         }
 
@@ -379,19 +457,56 @@ namespace AiRougue.Runtime.V4.Combat
 
         private void SetupVisual(string visualId)
         {
-            billboard = GetComponentInChildren<SpriteBillboard>();
-            if (billboard == null)
+            Transform oldVis = transform.Find("Visual");
+            if (oldVis != null) oldVis.gameObject.SetActive(false);
+            billboard = null;
+
+            Transform rigTf = transform.Find("RiggedVisual");
+            if (rigTf == null)
             {
-                GameObject vis = new GameObject("Visual");
-                vis.transform.SetParent(transform, false);
-                billboard = vis.AddComponent<SpriteBillboard>();
+                GameObject rigGo = new GameObject("RiggedVisual");
+                rigGo.transform.SetParent(transform, false);
+                rigTf = rigGo.transform;
+                characterRig = rigGo.AddComponent<RiggedCharacter2D>();
+            }
+            else
+            {
+                characterRig = rigTf.GetComponent<RiggedCharacter2D>();
+                if (characterRig == null) characterRig = rigTf.gameObject.AddComponent<RiggedCharacter2D>();
             }
 
-            Sprite sp = assetCatalog != null
-                ? assetCatalog.GetVisualSprite(visualId)
-                : PlaceholderVisualFactory.GetStandingPlaceholder(visualId);
-            billboard.SetSprite(sp);
-            billboard.SetBaseColor(Color.white);
+            RigWeaponVisualKind wKind = RigWeaponVisualKind.TwinDaggers;
+            if (weaponCarrier != null && weaponCarrier.Def != null)
+            {
+                if (weaponCarrier.Def.Id == "carrier_starfall_bow") wKind = RigWeaponVisualKind.StarfallBow;
+                else if (weaponCarrier.Def.Id == "carrier_abyss_staff") wKind = RigWeaponVisualKind.AbyssStaff;
+                else if (weaponCarrier.Def.Id == "carrier_titan_hammer") wKind = RigWeaponVisualKind.TitanHammer;
+            }
+            characterRig.Initialize(RigCharacterPreset.HeroYubai, new Vector3(1.18f, 1.18f, 1f), wKind);
+
+            // 生成悬浮陪伴的句读灵·阿句（逗号墨灵）
+            Transform ajuTf = transform.Find("AjuCompanion");
+            if (ajuTf == null)
+            {
+                GameObject ajuGo = new GameObject("AjuCompanion");
+                ajuGo.transform.SetParent(transform, false);
+                ajuGo.transform.localPosition = new Vector3(-0.92f, 0.86f, -0.35f);
+                ajuTf = ajuGo.transform;
+                ajuBillboard = ajuGo.AddComponent<SpriteBillboard>();
+            }
+            else
+            {
+                ajuBillboard = ajuTf.GetComponent<SpriteBillboard>();
+                if (ajuBillboard == null) ajuBillboard = ajuTf.gameObject.AddComponent<SpriteBillboard>();
+            }
+            ajuTransform = ajuTf;
+            ajuBillboard.SetBaseScale(new Vector3(0.56f, 0.56f, 1f));
+            string ajuKey = (assetCatalog != null && assetCatalog.HasVisualSprite("familiar_aju")) ? "familiar_aju" : "familiar_main";
+            Sprite ajuSp = assetCatalog != null
+                ? assetCatalog.GetVisualSprite(ajuKey)
+                : PlaceholderVisualFactory.GetStandingPlaceholder(ajuKey);
+            ajuBillboard.SetSprite(ajuSp);
+            ajuBillboard.SetBaseColor(Color.white);
         }
     }
 }

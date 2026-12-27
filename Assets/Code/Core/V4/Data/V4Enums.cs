@@ -125,7 +125,10 @@ namespace AiRougue.Core.V4.Data
         OnCrit = 6,
         OnElementReaction = 7,
         OnDodge = 8,
-        OnHpLoss = 9
+        OnHpLoss = 9,
+        OnStandStill = 10,
+        OnShieldAbsorb = 11,
+        OnComboFinisher = 12
     }
 
     public enum V4TargetFilter
@@ -142,7 +145,11 @@ namespace AiRougue.Core.V4.Data
         Growth = 0,
         Elemental = 1,
         ThresholdReduction = 2,
-        Resonance = 3
+        Resonance = 3,
+        GoldGreed = 4,
+        StatusHunter = 5,
+        CastFlow = 6,
+        ComboRhythm = 7
     }
 
     public enum V4CostType
@@ -155,7 +162,9 @@ namespace AiRougue.Core.V4.Data
         ExtraIcd = 5,
         MinionDecay = 6,
         SacrificeMinion = 7,
-        ClearShield = 8
+        ClearShield = 8,
+        SelfRoot = 9,
+        AmmoReload = 10
     }
 
     public enum V4CostEnforcement

@@ -48,7 +48,7 @@ namespace AiRougue.Core.V4.Engine
         public const int MaxSummonSpawnsPerFrame = 4;
         public const int MaxSummonQueueBacklog = 8;
         public const float InvulnLockoutSeconds = 0.20f;
-        public const float MinMoveTriggerDistanceMeters = 1.8f;
+        public const float MinMoveTriggerDistanceMeters = 3.8f;
         public const float DotHpLossMinIntervalSeconds = 0.50f;
         public const int MaxFriendlyProjectiles = 120;
         public const int MaxDetonateSummonsPerCast = 10;

@@ -61,8 +61,15 @@ namespace AiRougue.Core.V4.Engine
         public int EffectiveEchoMaxTargets = 1;
         public V4HpLossSource EffectiveHpLossSource = V4HpLossSource.EnemyDamageOnly;
         public float LawEffectScaleFactor = 1.0f;
+        public float TriggerEffectScaleFactor = 1.0f;
         public bool SlotAChainEligible;
         public bool ForceCostsPostPay;
+        public bool ProjHoming;
+        public bool ProjRing8;
+        public bool RotatingElement;
+        public bool OverclockCrit;
+        public float VampLeechRatio;
+        public bool HasIntactBoundPhrase;
         public string LinkedCarrierInstanceId;
 
         // 扳机编译快照
@@ -110,7 +117,11 @@ namespace AiRougue.Core.V4.Engine
             V4Element targetBiomeElement,
             V4Element targetPreStatusElement,
             int activeSummonsCount,
-            out V4DamageBreakdown breakdown)
+            out V4DamageBreakdown breakdown,
+            int playerGold = 0,
+            int comboCount = 0,
+            bool castFlowActive = false,
+            bool hasOathSealRelic = false)
         {
             breakdown = new V4DamageBreakdown
             {
@@ -118,7 +129,7 @@ namespace AiRougue.Core.V4.Engine
                 GrowthMultiplier = 1f,
                 ElementalMultiplier = 1f,
                 ResonanceMultiplier = 1f,
-                LawScaleFactor = LawEffectScaleFactor
+                LawScaleFactor = LawEffectScaleFactor * TriggerEffectScaleFactor
             };
 
             if (effectSlotIndex < 0 || effectSlotIndex >= Effects.Count)
@@ -161,14 +172,50 @@ namespace AiRougue.Core.V4.Engine
                         resonanceMult *= Math.Min(cap, raw);
                         break;
                     }
+                    case V4MultiplierType.GoldGreed:
+                    {
+                        float raw = 1f + Math.Max(0, playerGold) * (m.CurveAlpha > 0f ? m.CurveAlpha : 0.0042f);
+                        float cap = m.CapValue > 0f ? m.CapValue : 2.7f;
+                        resonanceMult *= Math.Min(cap, raw);
+                        break;
+                    }
+                    case V4MultiplierType.StatusHunter:
+                    {
+                        if (targetPreStatusElement != V4Element.None)
+                        {
+                            float step = 1f + (m.CurveAlpha > 0f ? m.CurveAlpha : 0.42f);
+                            resonanceMult *= Math.Min(m.CapValue > 0f ? m.CapValue : 2.85f, step);
+                        }
+                        break;
+                    }
+                    case V4MultiplierType.CastFlow:
+                    {
+                        if (castFlowActive)
+                        {
+                            resonanceMult *= (m.CurveAlpha > 0f ? m.CurveAlpha : 1.65f);
+                        }
+                        break;
+                    }
+                    case V4MultiplierType.ComboRhythm:
+                    {
+                        float raw = 1f + Math.Max(0, comboCount) * (m.CurveAlpha > 0f ? m.CurveAlpha : 0.022f);
+                        float cap = m.CapValue > 0f ? m.CapValue : 2.5f;
+                        resonanceMult *= Math.Min(cap, raw);
+                        break;
+                    }
                 }
+            }
+
+            if (hasOathSealRelic && HasIntactBoundPhrase)
+            {
+                resonanceMult *= 1.45f;
             }
 
             breakdown.GrowthMultiplier = growthMult;
             breakdown.ElementalMultiplier = elemMult;
             breakdown.ResonanceMultiplier = resonanceMult;
 
-            float result = (baseVal * (1f + localAdditiveSum)) * (growthMult * elemMult * resonanceMult) * LawEffectScaleFactor;
+            float result = (baseVal * (1f + localAdditiveSum)) * (growthMult * elemMult * resonanceMult) * LawEffectScaleFactor * TriggerEffectScaleFactor;
             if (float.IsNaN(result) || float.IsInfinity(result) || result < 0f)
             {
                 result = 0f;
@@ -357,6 +404,9 @@ namespace AiRougue.Core.V4.Engine
             HashSet<V4TriggerEventKind> triggerKinds = new HashSet<V4TriggerEventKind>();
             for (int i = 0; i < Triggers.Count; i++) triggerKinds.Add(Triggers[i].Def.EventKind);
 
+            List<V4AffixDef> combinedMultipliers = new List<V4AffixDef>(Multipliers.Count + phraseAffixes.Count);
+            for (int i = 0; i < Multipliers.Count; i++) combinedMultipliers.Add(Multipliers[i].Def);
+
             for (int i = 0; i < phraseAffixes.Count; i++)
             {
                 V4AffixDef d = phraseAffixes[i].Def;
@@ -375,6 +425,22 @@ namespace AiRougue.Core.V4.Engine
                         if (d.HasTag("displacement")) dispCount++;
                         break;
                     case V4SlotCategory.Multiplier:
+                        for (int mi = 0; mi < combinedMultipliers.Count; mi++)
+                        {
+                            V4AffixDef ex = combinedMultipliers[mi];
+                            if (ex.Id == d.Id)
+                            {
+                                reason = "绑定词组包含重复的乘区词条: " + d.Name;
+                                return false;
+                            }
+                            if (ex.MultType == d.MultType && ex.ElementTag == d.ElementTag
+                                && ex.MultType != V4MultiplierType.ThresholdReduction)
+                            {
+                                reason = "绑定词组包含同类型同元素乘区冲突";
+                                return false;
+                            }
+                        }
+                        combinedMultipliers.Add(d);
                         addM++;
                         break;
                     case V4SlotCategory.Cost:
@@ -461,13 +527,14 @@ namespace AiRougue.Core.V4.Engine
     /// </summary>
     public static class V4CarrierCompiler
     {
-        public static V4CompiledCarrierPlan Compile(V4CarrierInstance carrier)
+        public static V4CompiledCarrierPlan Compile(V4CarrierInstance carrier, bool hasOathSealRelic = false)
         {
             V4CompiledCarrierPlan plan = new V4CompiledCarrierPlan();
             plan.CarrierInstanceId = carrier.InstanceId;
             plan.CarrierDef = carrier.Def;
             plan.EffectiveExecMode = carrier.Def.ExecMode;
             plan.LinkedCarrierInstanceId = carrier.LinkedCarrierInstanceId;
+            plan.HasIntactBoundPhrase = DetectIntactBoundPhrase(carrier);
 
             int complexity = 0;
             int costBudget = 0;
@@ -529,11 +596,19 @@ namespace AiRougue.Core.V4.Engine
             {
                 V4AffixDef t = carrier.Triggers[i].Def;
                 complexity += t.ComplexityCost;
+                if (t.TriggerEffectScale > 0f && Math.Abs(t.TriggerEffectScale - 1.0f) > 0.001f)
+                {
+                    plan.TriggerEffectScaleFactor *= t.TriggerEffectScale;
+                }
 
                 float effectiveThreshold = t.Threshold;
                 if (t.EventKind == V4TriggerEventKind.OnMoveDistance)
                 {
                     effectiveThreshold = Math.Max(V4SafetyGuard.MinMoveTriggerDistanceMeters, t.Threshold * thresholdFactor);
+                }
+                else if (t.EventKind == V4TriggerEventKind.OnStandStill)
+                {
+                    effectiveThreshold = Math.Max(0.45f, t.Threshold * thresholdFactor);
                 }
                 else if (t.Threshold > 1f)
                 {
@@ -604,7 +679,11 @@ namespace AiRougue.Core.V4.Engine
                 }
             }
 
-            // 6. 负载与代价校验（超过基础容量必须用代价词条补足）
+            // 6. 负载与代价校验（超过基础容量必须用代价词条补足；持有太古封蜡且保留原装缚句时额外 -1 负载）
+            if (hasOathSealRelic && plan.HasIntactBoundPhrase && complexity > 0)
+            {
+                complexity = Math.Max(0, complexity - 1);
+            }
             plan.TotalComplexity = complexity;
             plan.AvailableCapacity = carrier.Def.BaseCapacity + costBudget;
             if (plan.TotalComplexity > plan.AvailableCapacity)
@@ -616,6 +695,35 @@ namespace AiRougue.Core.V4.Engine
 
             carrier.CompiledPlan = plan;
             return plan;
+        }
+
+        private static bool DetectIntactBoundPhrase(V4CarrierInstance carrier)
+        {
+            if (carrier == null) return false;
+            Dictionary<string, int> groupCounts = null;
+            CountBoundGroups(carrier.Triggers, ref groupCounts);
+            CountBoundGroups(carrier.Effects, ref groupCounts);
+            CountBoundGroups(carrier.Multipliers, ref groupCounts);
+            CountBoundGroups(carrier.Costs, ref groupCounts);
+            if (groupCounts == null) return false;
+            foreach (KeyValuePair<string, int> kv in groupCounts)
+            {
+                if (kv.Value >= 2) return true;
+            }
+            return false;
+        }
+
+        private static void CountBoundGroups(List<V4EquippedAffix> list, ref Dictionary<string, int> counts)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                string grp = list[i].BoundGroupId;
+                if (string.IsNullOrEmpty(grp)) continue;
+                if (counts == null) counts = new Dictionary<string, int>(2, StringComparer.Ordinal);
+                int cur;
+                counts.TryGetValue(grp, out cur);
+                counts[grp] = cur + 1;
+            }
         }
 
         private static V4PatchTrace ApplyRulePatch(V4CompiledCarrierPlan plan, V4LawDef law)
@@ -747,6 +855,36 @@ namespace AiRougue.Core.V4.Engine
                 }
 
                 after = "Sequential (Echo≤" + plan.EffectiveEchoMaxTargets + ")";
+            }
+            else if (string.Equals(target, "Effect.proj_guidance", StringComparison.OrdinalIgnoreCase))
+            {
+                before = "Linear";
+                plan.ProjHoming = true;
+                after = "Homing";
+            }
+            else if (string.Equals(target, "Effect.proj_pattern", StringComparison.OrdinalIgnoreCase))
+            {
+                before = "Aimed";
+                plan.ProjRing8 = true;
+                after = "Ring8";
+            }
+            else if (string.Equals(target, "Effect.leech_mode", StringComparison.OrdinalIgnoreCase))
+            {
+                before = "None";
+                plan.VampLeechRatio = 0.14f;
+                after = "Leech 14%";
+            }
+            else if (string.Equals(target, "Effect.element_cycle", StringComparison.OrdinalIgnoreCase))
+            {
+                before = "Fixed";
+                plan.RotatingElement = true;
+                after = "Rotating6";
+            }
+            else if (string.Equals(target, "Effect.crit_overflow", StringComparison.OrdinalIgnoreCase))
+            {
+                before = "Cap100%";
+                plan.OverclockCrit = true;
+                after = "SuperCrit 2.4x";
             }
 
             return new V4PatchTrace

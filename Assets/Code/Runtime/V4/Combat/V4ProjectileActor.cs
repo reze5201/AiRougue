@@ -26,7 +26,20 @@ namespace AiRougue.Runtime.V4.Combat
         private float damage;
         private float hitRadius;
         private int remainingPierce;
+        private bool isHoming;
+        private bool isBoomerang;
+        private bool boomerangReturning;
+        private int ricochetLeft;
+        private float ricochetMult = 1.18f;
+        private bool isSaw;
+        private float splashRadius;
+        private float shieldOnHit;
+        private float leechRatio;
+        private bool spawnGravityOnEnd;
+        private float gravityDmg;
+        private Transform returnOwner;
         private readonly HashSet<int> hitIds = new HashSet<int>();
+        private readonly Dictionary<int, float> sawLastHit = new Dictionary<int, float>();
 
         public void InitializeVisual()
         {
@@ -83,10 +96,27 @@ namespace AiRougue.Runtime.V4.Combat
             damage = dmg;
             hitRadius = radius;
             remainingPierce = pierce;
+            isHoming = false;
+            isBoomerang = false;
+            boomerangReturning = false;
+            ricochetLeft = 0;
+            ricochetMult = 1.18f;
+            isSaw = false;
+            splashRadius = 0f;
+            shieldOnHit = 0f;
+            leechRatio = 0f;
+            spawnGravityOnEnd = false;
+            gravityDmg = 0f;
+            returnOwner = null;
             hitIds.Clear();
+            sawLastHit.Clear();
 
             transform.position = origin;
-            if (meshRenderer != null) meshRenderer.material.color = color;
+            if (meshRenderer != null)
+            {
+                meshRenderer.material.color = color;
+                meshRenderer.transform.localScale = Vector3.one * Mathf.Clamp(radius * 0.9f, 0.28f, 0.95f);
+            }
             if (trail != null)
             {
                 trail.Clear();
@@ -97,32 +127,134 @@ namespace AiRougue.Runtime.V4.Combat
             gameObject.SetActive(true);
         }
 
+        public void ConfigureExtra(
+            bool homing = false,
+            bool boomerang = false,
+            Transform owner = null,
+            int ricochet = 0,
+            float ricochetScale = 1.18f,
+            bool saw = false,
+            float splash = 0f,
+            float shieldGain = 0f,
+            bool gravityOnEnd = false,
+            float gravDmg = 0f,
+            float leech = 0f)
+        {
+            isHoming = homing;
+            isBoomerang = boomerang;
+            returnOwner = owner;
+            ricochetLeft = ricochet;
+            ricochetMult = ricochetScale;
+            isSaw = saw;
+            splashRadius = splash;
+            shieldOnHit = shieldGain;
+            spawnGravityOnEnd = gravityOnEnd;
+            gravityDmg = gravDmg;
+            leechRatio = leech;
+        }
+
         private void Update()
         {
             if (!gameObject.activeSelf || manager == null) return;
-            float step = speed * Time.deltaTime;
+            float dt = Time.deltaTime;
+
+            if (isBoomerang && returnOwner != null && travelled >= maxRange * 0.45f)
+            {
+                if (!boomerangReturning)
+                {
+                    boomerangReturning = true;
+                    hitIds.Clear();
+                }
+                Vector3 toOwner = returnOwner.position - transform.position;
+                toOwner.y = 0f;
+                if (toOwner.magnitude < 0.9f)
+                {
+                    Recycle();
+                    return;
+                }
+                direction = Vector3.Slerp(direction, toOwner.normalized, dt * 8f).normalized;
+            }
+            else if (isHoming && IsPlayerOwned)
+            {
+                V4EnemyActor nt = manager.FindEnemyInRadius(transform.position, 8f, isSaw ? null : hitIds);
+                if (nt != null)
+                {
+                    Vector3 des = nt.transform.position - transform.position;
+                    des.y = 0f;
+                    if (des.sqrMagnitude > 0.01f)
+                    {
+                        direction = Vector3.Slerp(direction, des.normalized, dt * 6f).normalized;
+                    }
+                }
+            }
+
+            float step = speed * dt;
             transform.position += direction * step;
             travelled += step;
 
             if (IsPlayerOwned)
             {
-                V4EnemyActor hit = manager.FindEnemyInRadius(transform.position, hitRadius, hitIds);
+                V4EnemyActor hit = manager.FindEnemyInRadius(transform.position, hitRadius, isSaw ? null : hitIds);
                 if (hit != null)
                 {
-                    hitIds.Add(hit.ActorId);
+                    if (isSaw)
+                    {
+                        float prevT;
+                        if (sawLastHit.TryGetValue(hit.ActorId, out prevT) && Time.time - prevT < 0.18f)
+                        {
+                            hit = null;
+                        }
+                        else
+                        {
+                            sawLastHit[hit.ActorId] = Time.time;
+                        }
+                    }
+                }
+
+                if (hit != null)
+                {
+                    if (!isSaw) hitIds.Add(hit.ActorId);
                     hit.TakeDamage(damage, Element, IsCrit, true);
+                    if (leechRatio > 0f) manager.NotifyVampLeech(damage * leechRatio);
+                    if (shieldOnHit > 0f) manager.GrantPlayerShieldFromProjectile(shieldOnHit);
+                    if (splashRadius > 0.1f)
+                    {
+                        manager.ApplyAoeDamageToEnemies(transform.position, splashRadius, damage * 0.65f, Element, 0f, true);
+                    }
+                    if (spawnGravityOnEnd)
+                    {
+                        spawnGravityOnEnd = false;
+                        manager.SpawnGravityWell(transform.position, 4.2f, 1.8f, gravityDmg > 0f ? gravityDmg : damage * 0.55f, Element);
+                    }
                     if (IsPrimaryWeaponShot)
                     {
                         manager.NotifyPrimaryWeaponHit(hit, IsCrit);
                     }
-                    if (remainingPierce > 0)
+                    if (ricochetLeft > 0)
                     {
-                        remainingPierce--;
+                        V4EnemyActor nextTarget = manager.FindEnemyInRadius(hit.transform.position, 7.5f, hitIds);
+                        if (nextTarget != null)
+                        {
+                            ricochetLeft--;
+                            damage *= ricochetMult;
+                            Vector3 nd = nextTarget.transform.position - hit.transform.position;
+                            nd.y = 0f;
+                            if (nd.sqrMagnitude > 0.001f) direction = nd.normalized;
+                            travelled = Mathf.Min(travelled, maxRange * 0.5f);
+                            return;
+                        }
                     }
-                    else
+                    if (!isSaw)
                     {
-                        Recycle();
-                        return;
+                        if (remainingPierce > 0)
+                        {
+                            remainingPierce--;
+                        }
+                        else
+                        {
+                            Recycle();
+                            return;
+                        }
                     }
                 }
             }
@@ -138,6 +270,11 @@ namespace AiRougue.Runtime.V4.Combat
 
             if (travelled >= maxRange)
             {
+                if (spawnGravityOnEnd)
+                {
+                    spawnGravityOnEnd = false;
+                    manager.SpawnGravityWell(transform.position, 4.2f, 1.8f, gravityDmg > 0f ? gravityDmg : damage * 0.55f, Element);
+                }
                 Recycle();
             }
         }

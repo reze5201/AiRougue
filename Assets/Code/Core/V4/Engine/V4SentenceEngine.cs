@@ -37,9 +37,14 @@ namespace AiRougue.Core.V4.Engine
         public float CurrentStamina = 100f;
         public float MaxMana = 100f;
         public float CurrentMana = 100f;
+        public float MaxShield = 100f;
         public float CurrentShield;
         public int Gold;
         public float LocalAdditiveBonus; // 武器强化等局部加算（不与独立乘区混乘）
+        public float DynamicDamageBonus; // 秘宝动态增伤（如铜铸镇纸站定 / 留白批注尺空槽），由运行时每帧同步
+        public int ComboCount;
+        public bool CastFlowActive;
+        public bool HasOathSealRelic;
     }
 
     public enum V4CommandKind
@@ -58,7 +63,12 @@ namespace AiRougue.Core.V4.Engine
         ConsumeStamina = 11,
         GrantShieldAndStamina = 12,
         LifestealSlash = 13,
-        SacrificeOneSummon = 14
+        SacrificeOneSummon = 14,
+        SpawnDecoyClone = 15,
+        SpawnGoldRain = 16,
+        SpawnChainSaw = 17,
+        ApplyEchoMark = 18,
+        ActivateMirrorWard = 19
     }
 
     public struct V4ExecutionCommand
@@ -78,6 +88,10 @@ namespace AiRougue.Core.V4.Engine
         public float MinionLifetime;
         public int DeferredSummonCount; // 单帧 4 个限流后的延后生成数（下一帧队列消费，上限积压 8 个）
         public V4CostType DebuffCostType;
+        public bool ProjHoming;
+        public bool ProjRing8;
+        public float VampLeechRatio;
+        public bool OverclockCrit;
     }
 
     public sealed class V4TraceRecord
@@ -105,6 +119,14 @@ namespace AiRougue.Core.V4.Engine
         private readonly V4LevelingSystem leveling;
         private readonly List<V4CarrierInstance> carriers = new List<V4CarrierInstance>(4);
         private readonly List<V4TraceRecord> traceLogs = new List<V4TraceRecord>(MaxTraceLogs);
+        private static readonly V4Element[] RotatingElementCycle =
+        {
+            V4Element.Wind, V4Element.Fire, V4Element.Poison, V4Element.Earth, V4Element.Lightning, V4Element.Ice
+        };
+
+        private readonly Dictionary<string, int> reloadCounts = new Dictionary<string, int>(8, StringComparer.Ordinal);
+        private int rotatingElemIndex;
+        private bool oathSealRelicActive;
         private int nextRuntimeId = 1;
 
         public V4ConfigDatabase Database { get { return db; } }
@@ -159,7 +181,7 @@ namespace AiRougue.Core.V4.Engine
 
             V4CarrierInstance inst = new V4CarrierInstance("c_" + (nextRuntimeId++) + "_" + def.Id, def);
             carriers.Add(inst);
-            V4CarrierCompiler.Compile(inst);
+            V4CarrierCompiler.Compile(inst, oathSealRelicActive);
             return inst;
         }
 
@@ -209,7 +231,7 @@ namespace AiRougue.Core.V4.Engine
                 }
 
                 inventory.RemoveEntry(bagEntryId);
-                V4CarrierCompiler.Compile(carrier);
+                V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
                 RecordTrace(0f, carrier, "装备单字[" + eq.Def.Name + "] 来源:" + eq.OriginTrace, 0);
                 return true;
             }
@@ -236,7 +258,7 @@ namespace AiRougue.Core.V4.Engine
                 }
 
                 inventory.RemoveEntry(bagEntryId);
-                V4CarrierCompiler.Compile(carrier);
+                V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
                 RecordTrace(0f, carrier, "整体装备绑定词组[" + entry.DisplayName + "] 来源:" + entry.OriginTrace, 0);
                 return true;
             }
@@ -255,7 +277,7 @@ namespace AiRougue.Core.V4.Engine
                 }
 
                 inventory.RemoveEntry(bagEntryId);
-                V4CarrierCompiler.Compile(carrier);
+                V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
                 RecordTrace(0f, carrier, "装配法则[" + eqLaw.Def.Name + "] (" + eqLaw.Def.PatchTarget + "→" + eqLaw.Def.ToValue + ")", 0);
                 return true;
             }
@@ -302,7 +324,7 @@ namespace AiRougue.Core.V4.Engine
 
             V4BagEntry added;
             inventory.TryAddExistingBoundGroup(phraseDef, defs, removed[0].OriginTrace, out added);
-            V4CarrierCompiler.Compile(carrier);
+            V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
             return true;
         }
 
@@ -358,7 +380,7 @@ namespace AiRougue.Core.V4.Engine
             list.RemoveAt(idx);
             V4BagEntry added;
             inventory.TryAddSingleAffix(target.Def, target.OriginTrace, out added);
-            V4CarrierCompiler.Compile(carrier);
+            V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
             return true;
         }
 
@@ -401,7 +423,7 @@ namespace AiRougue.Core.V4.Engine
             carrier.Laws.RemoveAt(idx);
             V4BagEntry added;
             inventory.TryAddLaw(removed.Def, removed.OriginTrace, out added);
-            V4CarrierCompiler.Compile(carrier);
+            V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
             return true;
         }
 
@@ -439,7 +461,7 @@ namespace AiRougue.Core.V4.Engine
             }
 
             carrier.Def = newDef;
-            V4CarrierCompiler.Compile(carrier);
+            V4CarrierCompiler.Compile(carrier, oathSealRelicActive);
             RecordTrace(0f, carrier, "更换载体图纸 → " + newDef.Name, 0);
             return true;
         }
@@ -480,7 +502,40 @@ namespace AiRougue.Core.V4.Engine
             if (src != null)
             {
                 src.LinkedCarrierInstanceId = targetCarrierId;
-                V4CarrierCompiler.Compile(src);
+                V4CarrierCompiler.Compile(src, oathSealRelicActive);
+            }
+        }
+
+        /// <summary>
+        /// 切换秘宝「太古封蜡」状态并立即重编译所有载体（原装缚句额外 -1 负载）。
+        /// </summary>
+        public void SetOathSealRelicActive(bool active)
+        {
+            oathSealRelicActive = active;
+            for (int i = 0; i < carriers.Count; i++)
+            {
+                V4CarrierCompiler.Compile(carriers[i], oathSealRelicActive);
+            }
+        }
+
+        /// <summary>
+        /// 秘宝「双毫笔架」：缩减全部载体当前扳机冷却时间。
+        /// </summary>
+        public void ReduceAllTriggerCooldowns(float seconds)
+        {
+            if (seconds <= 0f) return;
+            List<string> keys = null;
+            for (int i = 0; i < carriers.Count; i++)
+            {
+                Dictionary<string, float> map = carriers[i].TriggerReadyAt;
+                if (map.Count == 0) continue;
+                if (keys == null) keys = new List<string>(4);
+                else keys.Clear();
+                foreach (string k in map.Keys) keys.Add(k);
+                for (int j = 0; j < keys.Count; j++)
+                {
+                    map[keys[j]] = Math.Max(0f, map[keys[j]] - seconds);
+                }
             }
         }
 
@@ -541,6 +596,21 @@ namespace AiRougue.Core.V4.Engine
                         };
                         ProcessEvent(moveEvt, playerState, outCommands);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 停步时平滑衰减 T_MOVE 位移累计（杜绝停停走走蹭步白嫖）。
+        /// </summary>
+        public void DecayMovementAccumulators(float deltaTime, float decayMetersPerSecond = 2.4f)
+        {
+            if (deltaTime <= 0f) return;
+            for (int i = 0; i < carriers.Count; i++)
+            {
+                if (carriers[i].MoveDistanceAccumulator > 0f)
+                {
+                    carriers[i].MoveDistanceAccumulator = Math.Max(0f, carriers[i].MoveDistanceAccumulator - decayMetersPerSecond * deltaTime);
                 }
             }
         }
@@ -674,8 +744,20 @@ namespace AiRougue.Core.V4.Engine
             }
 
             // 8. 锁定本扳机 ICD 并扣除代价
-            carrier.TriggerReadyAt[matchedTrigger.SourceDef.Id] = evt.Timestamp + matchedTrigger.EffectiveBaseIcd;
-            PayCosts(carrier.InstanceId, plan, playerState, outCommands);
+            float extraReloadIcd = 0f;
+            for (int ci = 0; ci < plan.Costs.Count; ci++)
+            {
+                if (plan.Costs[ci].CostType == V4CostType.AmmoReload)
+                {
+                    int curCount;
+                    reloadCounts.TryGetValue(carrier.InstanceId, out curCount);
+                    curCount = (curCount + 1) % 3;
+                    reloadCounts[carrier.InstanceId] = curCount;
+                    if (curCount == 0) extraReloadIcd += plan.Costs[ci].CostValue;
+                }
+            }
+            carrier.TriggerReadyAt[matchedTrigger.SourceDef.Id] = evt.Timestamp + matchedTrigger.EffectiveBaseIcd + extraReloadIcd;
+            float selfHpLossPaid = PayCosts(carrier.InstanceId, plan, playerState, outCommands);
 
             // 9. 结算效果槽（支持 Simultaneous 并行 & Sequential 顺序上下文传递）
             Vec3 slotAContextPos = evt.TargetPosition;
@@ -714,18 +796,57 @@ namespace AiRougue.Core.V4.Engine
                 "触发[" + matchedTrigger.SourceDef.Name + "] → 结算 " + plan.Effects.Count + " 效果 (Chain=" + evt.ChainDepth + ")",
                 evt.ChainDepth);
 
-            // 10. L_CHAIN_LINK 跨载体因果链传播
+            // 10. L_CHAIN_LINK 跨载体因果链传播（自动适配目标载体的阵营/阈值，且绝不污染活体敌人的死亡去重表）
             if (plan.SlotAChainEligible && !string.IsNullOrEmpty(plan.LinkedCarrierInstanceId))
             {
                 V4CarrierInstance linked = FindCarrier(plan.LinkedCarrierInstanceId);
                 if (linked != null && linked.CompiledPlan != null && linked.CompiledPlan.Triggers.Count > 0)
                 {
+                    V4CompiledCarrierPlan.CompiledTrigger linkedTr = linked.CompiledPlan.Triggers[0];
                     V4CombatEvent chainedEvt = evt;
-                    chainedEvt.Kind = linked.CompiledPlan.Triggers[0].EventKind;
+                    chainedEvt.Kind = linkedTr.EventKind;
                     chainedEvt.ChainDepth = evt.ChainDepth + 1;
                     chainedEvt.ForcedCarrierId = linked.InstanceId;
+                    chainedEvt.Value = Math.Max(chainedEvt.Value, linkedTr.EffectiveThreshold);
+                    if (linkedTr.EffectiveTargetFilter == V4TargetFilter.Self || linkedTr.EffectiveTargetFilter == V4TargetFilter.AnyAlly)
+                    {
+                        chainedEvt.SubjectTeam = V4ActorTeam.Player;
+                    }
+                    else if (linkedTr.EffectiveTargetFilter == V4TargetFilter.Enemy)
+                    {
+                        chainedEvt.SubjectTeam = V4ActorTeam.Enemy;
+                    }
+                    else if (linkedTr.EffectiveTargetFilter == V4TargetFilter.Ally)
+                    {
+                        chainedEvt.SubjectTeam = V4ActorTeam.Ally;
+                    }
+                    if (linkedTr.EventKind == V4TriggerEventKind.OnUnitDeath)
+                    {
+                        chainedEvt.TargetActorId = -(nextRuntimeId++);
+                        chainedEvt.TargetPosition = playerState.Position;
+                    }
                     ProcessEvent(chainedEvt, playerState, outCommands);
                 }
+            }
+
+            // 11. 血税自伤反哺 OnHpLoss（支持 C_BLOOD_TAX + T_HPLOSS 或 T_HURT + L_HP_LOSS_WIDE，受 ChainDepth≤4 与 DOT 0.50s 节流保护）
+            if (selfHpLossPaid > 0.01f)
+            {
+                V4CombatEvent hpLossEvt = new V4CombatEvent
+                {
+                    Kind = V4TriggerEventKind.OnHpLoss,
+                    Timestamp = evt.Timestamp,
+                    SourceActorId = playerState.PlayerActorId,
+                    TargetActorId = playerState.PlayerActorId,
+                    SubjectTeam = V4ActorTeam.Player,
+                    OriginPosition = playerState.Position,
+                    TargetPosition = playerState.Position,
+                    Value = selfHpLossPaid,
+                    HitTargetCount = 1,
+                    IsSelfInflictedOrDot = true,
+                    ChainDepth = evt.ChainDepth + 1
+                };
+                ProcessEvent(hpLossEvt, playerState, outCommands);
             }
 
             return true;
@@ -777,6 +898,12 @@ namespace AiRougue.Core.V4.Engine
                     break;
             }
 
+            // 站定蓄势阈值校验（确保 T_STAND 遵循 0.95s 与 M_SHORT_DIST/M_HASTE_GROW 缩减）
+            if (tr.EventKind == V4TriggerEventKind.OnStandStill && evt.Value + 0.001f < tr.EffectiveThreshold)
+            {
+                return false;
+            }
+
             // 半径校验（如周围 8m 内单位死亡）
             if (tr.EffectiveRangeMeters > 0f && evt.Kind == V4TriggerEventKind.OnUnitDeath)
             {
@@ -819,12 +946,13 @@ namespace AiRougue.Core.V4.Engine
             return true;
         }
 
-        private static void PayCosts(
+        private static float PayCosts(
             string carrierId,
             V4CompiledCarrierPlan plan,
             V4PlayerRuntimeState state,
             List<V4ExecutionCommand> outCommands)
         {
+            float totalSelfHpLoss = 0f;
             for (int i = 0; i < plan.Costs.Count; i++)
             {
                 V4AffixDef c = plan.Costs[i];
@@ -853,6 +981,7 @@ namespace AiRougue.Core.V4.Engine
                         }
 
                         state.CurrentHp = Math.Max(c.CanLethal ? 0f : 1f, state.CurrentHp - loss);
+                        totalSelfHpLoss += loss;
                         outCommands.Add(new V4ExecutionCommand
                         {
                             Kind = V4CommandKind.ConsumeHpPercent,
@@ -864,13 +993,14 @@ namespace AiRougue.Core.V4.Engine
 
                     case V4CostType.Slow:
                     case V4CostType.Fragile:
+                    case V4CostType.SelfRoot:
                         outCommands.Add(new V4ExecutionCommand
                         {
                             Kind = V4CommandKind.ApplySelfDebuff,
                             CarrierInstanceId = carrierId,
                             DebuffCostType = c.CostType,
                             PrimaryValue = c.CostValue,
-                            SecondaryValue = c.CostDuration
+                            SecondaryValue = c.CostDuration > 0f ? c.CostDuration : c.CostValue
                         });
                         break;
 
@@ -884,6 +1014,7 @@ namespace AiRougue.Core.V4.Engine
                         break;
                 }
             }
+            return totalSelfHpLoss;
         }
 
         private void ExecuteSingleEffect(
@@ -899,12 +1030,23 @@ namespace AiRougue.Core.V4.Engine
             V4DamageBreakdown breakdown;
             float computedValue = plan.EvaluateEffectOutput(
                 eff.SlotIndex,
-                playerState.LocalAdditiveBonus,
+                playerState.LocalAdditiveBonus + playerState.DynamicDamageBonus,
                 leveling.Level,
                 evt.TargetBiomeElement,
                 evt.TargetPreStatusElement,
                 safetyGuard.TotalActiveSummons,
-                out breakdown);
+                out breakdown,
+                playerState.Gold,
+                playerState.ComboCount,
+                playerState.CastFlowActive,
+                playerState.HasOathSealRelic);
+
+            V4Element effElem = eff.EffectiveElement;
+            if (plan.RotatingElement)
+            {
+                effElem = RotatingElementCycle[rotatingElemIndex % RotatingElementCycle.Length];
+                rotatingElemIndex++;
+            }
 
             string effectId = eff.SourceDef.EffectId;
             switch (effectId)
@@ -932,7 +1074,9 @@ namespace AiRougue.Core.V4.Engine
                             SecondaryValue = computedValue,
                             MinionLifetime = lifetime,
                             DeferredSummonCount = deferred,
-                            Element = eff.EffectiveElement
+                            Element = effElem,
+                            VampLeechRatio = plan.VampLeechRatio,
+                            OverclockCrit = plan.OverclockCrit
                         });
                     }
 
@@ -948,8 +1092,10 @@ namespace AiRougue.Core.V4.Engine
                             Position = execPos,
                             PrimaryValue = 12f * overflow * plan.LawEffectScaleFactor,
                             SecondaryValue = 3.0f,
-                            Element = eff.EffectiveElement,
-                            CanTriggerDeathEvent = false
+                            Element = effElem,
+                            CanTriggerDeathEvent = false,
+                            VampLeechRatio = plan.VampLeechRatio,
+                            OverclockCrit = plan.OverclockCrit
                         });
                     }
                     break;
@@ -969,7 +1115,7 @@ namespace AiRougue.Core.V4.Engine
                         PrimaryValue = eff.SourceDef.BaseValue,
                         SecondaryValue = granted ? eff.SourceDef.SecondaryValue : 0f,
                         InvulnGranted = granted,
-                        Element = eff.EffectiveElement
+                        Element = effElem
                     });
                     break;
                 }
@@ -984,7 +1130,7 @@ namespace AiRougue.Core.V4.Engine
                         Position = playerState.Position,
                         Direction = playerState.MoveDirection,
                         PrimaryValue = eff.SourceDef.BaseValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem
                     });
                     break;
 
@@ -999,7 +1145,11 @@ namespace AiRougue.Core.V4.Engine
                         TargetActorId = execTargetId,
                         PrimaryValue = computedValue * 0.45f, // 分裂单发 45% 衰减
                         SecondaryValue = eff.SourceDef.SecondaryValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        ProjHoming = plan.ProjHoming,
+                        ProjRing8 = plan.ProjRing8,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
                     });
                     break;
 
@@ -1013,7 +1163,9 @@ namespace AiRougue.Core.V4.Engine
                         Position = execPos,
                         PrimaryValue = computedValue,
                         SecondaryValue = eff.SourceDef.SecondaryValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
                     });
                     break;
 
@@ -1029,7 +1181,9 @@ namespace AiRougue.Core.V4.Engine
                         TargetActorId = execTargetId,
                         PrimaryValue = computedValue,
                         SecondaryValue = eff.SourceDef.SecondaryValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
                     });
                     break;
 
@@ -1045,7 +1199,9 @@ namespace AiRougue.Core.V4.Engine
                         Position = effectId == "E_SPIKE_NOVA" ? playerState.Position : execPos,
                         PrimaryValue = computedValue,
                         SecondaryValue = eff.SourceDef.SecondaryValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
                     });
                     break;
 
@@ -1060,12 +1216,14 @@ namespace AiRougue.Core.V4.Engine
                         TargetActorId = execTargetId,
                         PrimaryValue = computedValue,
                         SecondaryValue = 0.6f,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
                     });
                     break;
 
                 case "E_SHIELD_PULSE":
-                    playerState.CurrentShield = Math.Min(80f, playerState.CurrentShield + computedValue);
+                    playerState.CurrentShield = Math.Min(Math.Max(80f, playerState.MaxShield), playerState.CurrentShield + computedValue);
                     playerState.CurrentStamina = Math.Min(playerState.MaxStamina, playerState.CurrentStamina + 10f);
                     outCommands.Add(new V4ExecutionCommand
                     {
@@ -1076,7 +1234,7 @@ namespace AiRougue.Core.V4.Engine
                         Position = playerState.Position,
                         PrimaryValue = computedValue,
                         SecondaryValue = 10f,
-                        Element = eff.EffectiveElement
+                        Element = effElem
                     });
                     break;
 
@@ -1091,7 +1249,94 @@ namespace AiRougue.Core.V4.Engine
                         Position = playerState.Position,
                         PrimaryValue = computedValue,
                         SecondaryValue = eff.SourceDef.SecondaryValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
+                    });
+                    break;
+
+                case "E_INK_CLONE":
+                    outCommands.Add(new V4ExecutionCommand
+                    {
+                        Kind = V4CommandKind.SpawnDecoyClone,
+                        CarrierInstanceId = carrier.InstanceId,
+                        EffectId = effectId,
+                        EffectSlotIndex = eff.SlotIndex,
+                        Position = playerState.Position,
+                        PrimaryValue = computedValue,
+                        SecondaryValue = eff.SourceDef.SecondaryValue > 0f ? eff.SourceDef.SecondaryValue : 5.5f,
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
+                    });
+                    break;
+
+                case "E_GOLD_RAIN":
+                    outCommands.Add(new V4ExecutionCommand
+                    {
+                        Kind = V4CommandKind.SpawnGoldRain,
+                        CarrierInstanceId = carrier.InstanceId,
+                        EffectId = effectId,
+                        EffectSlotIndex = eff.SlotIndex,
+                        Position = playerState.Position,
+                        TargetActorId = execTargetId,
+                        PrimaryValue = computedValue * (1f + Math.Min(0.80f, playerState.Gold / 1000f)),
+                        SecondaryValue = eff.SourceDef.SecondaryValue > 0f ? eff.SourceDef.SecondaryValue : 6f,
+                        Element = effElem,
+                        ProjHoming = plan.ProjHoming,
+                        ProjRing8 = plan.ProjRing8,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
+                    });
+                    break;
+
+                case "E_CHAIN_SAW":
+                    outCommands.Add(new V4ExecutionCommand
+                    {
+                        Kind = V4CommandKind.SpawnChainSaw,
+                        CarrierInstanceId = carrier.InstanceId,
+                        EffectId = effectId,
+                        EffectSlotIndex = eff.SlotIndex,
+                        Position = playerState.Position,
+                        TargetActorId = execTargetId,
+                        PrimaryValue = computedValue,
+                        SecondaryValue = eff.SourceDef.SecondaryValue > 0f ? eff.SourceDef.SecondaryValue : 2.2f,
+                        Element = effElem,
+                        ProjHoming = plan.ProjHoming,
+                        ProjRing8 = plan.ProjRing8,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
+                    });
+                    break;
+
+                case "E_ECHO_MARK":
+                    outCommands.Add(new V4ExecutionCommand
+                    {
+                        Kind = V4CommandKind.ApplyEchoMark,
+                        CarrierInstanceId = carrier.InstanceId,
+                        EffectId = effectId,
+                        EffectSlotIndex = eff.SlotIndex,
+                        Position = execPos,
+                        TargetActorId = execTargetId,
+                        PrimaryValue = computedValue,
+                        SecondaryValue = eff.SourceDef.SecondaryValue > 0f ? eff.SourceDef.SecondaryValue : 2.5f,
+                        Element = effElem,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
+                    });
+                    break;
+
+                case "E_MIRROR_WARD":
+                    outCommands.Add(new V4ExecutionCommand
+                    {
+                        Kind = V4CommandKind.ActivateMirrorWard,
+                        CarrierInstanceId = carrier.InstanceId,
+                        EffectId = effectId,
+                        EffectSlotIndex = eff.SlotIndex,
+                        Position = playerState.Position,
+                        PrimaryValue = computedValue,
+                        SecondaryValue = eff.SourceDef.SecondaryValue > 0f ? eff.SourceDef.SecondaryValue : 1.45f,
+                        Element = effElem
                     });
                     break;
 
@@ -1106,7 +1351,11 @@ namespace AiRougue.Core.V4.Engine
                         TargetActorId = execTargetId,
                         PrimaryValue = computedValue,
                         SecondaryValue = eff.SourceDef.SecondaryValue,
-                        Element = eff.EffectiveElement
+                        Element = effElem,
+                        ProjHoming = plan.ProjHoming,
+                        ProjRing8 = plan.ProjRing8,
+                        VampLeechRatio = plan.VampLeechRatio,
+                        OverclockCrit = plan.OverclockCrit
                     });
                     break;
             }

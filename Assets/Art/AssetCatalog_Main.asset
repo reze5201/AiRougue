@@ -39,6 +39,32 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
   - id: boss_floor_6
     sprite: {fileID: 21300000, guid: 085e122f1eb48624eb9c6ac64d2d5353, type: 3}
+  - id: hero_yubai
+    sprite: {fileID: 21300000, guid: 758d2970d0abe664ea80c3fc119ae037, type: 3}
+  - id: enemy_bone_soldier
+    sprite: {fileID: 21300000, guid: 8f71830af4154c9409c86845b9a9060f, type: 3}
+  - id: enemy_swamp_frog
+    sprite: {fileID: 21300000, guid: 0ab6d2a4c7ff1bc44945d307dfff0974, type: 3}
+  - id: enemy_wind_archer
+    sprite: {fileID: 21300000, guid: 0ab6d2a4c7ff1bc44945d307dfff0974, type: 3}
+  - id: enemy_wood_beetle
+    sprite: {fileID: 21300000, guid: 8f71830af4154c9409c86845b9a9060f, type: 3}
+  - id: enemy_volcano_golem
+    sprite: {fileID: 21300000, guid: 8f71830af4154c9409c86845b9a9060f, type: 3}
+  - id: enemy_frost_guard
+    sprite: {fileID: 21300000, guid: 9507514f88073d44cab720226c04bf2f, type: 3}
+  - id: familiar_aju
+    sprite: {fileID: 21300000, guid: 1757457d78c4d474589aeba70d5e26ed, type: 3}
+  - id: boss_night_zhudian
+    sprite: {fileID: 21300000, guid: eb6d2b0d986f46d4ca5812053e6186c6, type: 3}
+  - id: boss_night_zheye
+    sprite: {fileID: 21300000, guid: f5e6bce208769cb4a85d11fcf5db3600, type: 3}
+  - id: boss_night_shan
+    sprite: {fileID: 21300000, guid: a2d3a106804816f4fb9f6705febca7ab, type: 3}
+  - id: boss_final_silentking
+    sprite: {fileID: 21300000, guid: 45cf9042dc0c62e49a0d4a417f277f11, type: 3}
+  - id: boss_hero_lorn
+    sprite: {fileID: 21300000, guid: 1382074333b83764c99c76cea7b31fbc, type: 3}
   iconSprites: []
   prefabs:
   - id: room_start
@@ -77,3 +103,5 @@ MonoBehaviour:
     material: {fileID: 2100000, guid: f5d887ee98b454b47b0d1a533eb620fb, type: 2}
   - id: door_mat
     material: {fileID: 2100000, guid: 13d8078b1dcb4aa4a9de42f643a81f3f, type: 2}
+  - id: paper_plains_mat
+    material: {fileID: 2100000, guid: fad3b6c9b9409a949b4dc35c9f74dd87, type: 2}

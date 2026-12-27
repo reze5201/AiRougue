@@ -108,9 +108,9 @@
       "toValue": "2.0",
       "scope": "ThisCarrier",
       "priority": 480,
-      "hardCapId": "MinMoveDist1.8m",
+      "hardCapId": "MinMoveDist3.8m",
       "effectScaleFactor": 0.90,
-      "description": "将本载体移动/次数触发阈值直接改写为 2.0（不突破 1.8m 硬下限），效能 ×0.90。"
+      "description": "将本载体移动/次数触发阈值直接改写为下限值（移动受 3.8m 硬下限约束），效能 ×0.90。"
     },
     {
       "id": "L_NO_DUP_DECAY",
@@ -223,6 +223,76 @@
       "hardCapId": "SingleHitCap",
       "effectScaleFactor": 1.75,
       "description": "将本载体基础冷却拉长至 1.20s，换取本载体单次效果独立 ×1.75 爆发！"
+    },
+    {
+      "id": "L_HOMING_SEEK",
+      "name": "寻踪逐影律",
+      "rarity": "Rare",
+      "complexityCost": 2,
+      "patchTarget": "Effect.proj_guidance",
+      "fromPattern": "Linear",
+      "toValue": "Homing",
+      "scope": "ThisCarrier",
+      "priority": 540,
+      "hardCapId": "MaxFriendlyProjectiles120",
+      "effectScaleFactor": 0.88,
+      "description": "改写本载体所有飞弹/锯轮/金刃为自动追踪锁敌（效能 ×0.88）。"
+    },
+    {
+      "id": "L_PROJ_NOVA",
+      "name": "八方散笔律",
+      "rarity": "Rare",
+      "complexityCost": 2,
+      "patchTarget": "Effect.proj_pattern",
+      "fromPattern": "Aimed",
+      "toValue": "Ring8",
+      "scope": "ThisCarrier",
+      "priority": 520,
+      "hardCapId": "MaxFriendlyProjectiles120",
+      "effectScaleFactor": 0.68,
+      "description": "改写本载体投射物为 360° 八方向齐射弹幕（单发 ×0.68）。"
+    },
+    {
+      "id": "L_VAMP_ALL",
+      "name": "吸墨返生律",
+      "rarity": "Legendary",
+      "complexityCost": 2,
+      "patchTarget": "Effect.leech_mode",
+      "fromPattern": "None",
+      "toValue": "Leech14",
+      "scope": "ThisCarrier",
+      "priority": 580,
+      "hardCapId": "MaxLeechPerSec25",
+      "effectScaleFactor": 0.92,
+      "description": "本载体伤害的 14% 转为自身生命与护盾（每秒硬上限 25）。"
+    },
+    {
+      "id": "L_ELEM_CHAOS",
+      "name": "六句流转律",
+      "rarity": "Rare",
+      "complexityCost": 2,
+      "patchTarget": "Effect.element_cycle",
+      "fromPattern": "Fixed",
+      "toValue": "Rotating6",
+      "scope": "ThisCarrier",
+      "priority": 480,
+      "hardCapId": "ElementReactionIcd0.30",
+      "effectScaleFactor": 1.0,
+      "description": "每次触发自动按六元素轮转属性，单句自打无限共鸣反应！"
+    },
+    {
+      "id": "L_OVERCLOCK_CRIT",
+      "name": "超频会心律",
+      "rarity": "Legendary",
+      "complexityCost": 3,
+      "patchTarget": "Effect.crit_overflow",
+      "fromPattern": "Cap100",
+      "toValue": "SuperCrit",
+      "scope": "ThisCarrier",
+      "priority": 740,
+      "hardCapId": "Complexity3",
+      "effectScaleFactor": 1.15,
+      "description": "本载体暴击率 +35%，溢出 100% 转为绝杀超暴击！"
     }
   ]
 }

@@ -2,6 +2,7 @@ using AiRougue.Core.V4.Data;
 using AiRougue.Core.V4.Engine;
 using AiRougue.Core.V4.OpenWorld;
 using AiRougue.Runtime.V4.App;
+using AiRougue.Runtime.V4.UI.Persona;
 using UnityEngine;
 
 namespace AiRougue.Runtime.V4.UI
@@ -33,6 +34,7 @@ namespace AiRougue.Runtime.V4.UI
 
         private void OnGUI()
         {
+            if (PersonaUiRoot.IsActive) return;
             if (runManager == null) return;
             EnsureStyles();
 

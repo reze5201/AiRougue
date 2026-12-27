@@ -174,6 +174,7 @@ namespace AiRougue.Core.V4.Data
                         def.EventKind = ParseEnum<V4TriggerEventKind>(JsonReader.GetString(obj, "eventKind", true), "eventKind");
                         def.Threshold = JsonReader.GetFloat(obj, "threshold", false, 1f);
                         def.BaseIcd = JsonReader.GetFloat(obj, "baseIcd", true);
+                        def.TriggerEffectScale = JsonReader.GetFloat(obj, "triggerEffectScale", false, 1.0f);
                         if (def.BaseIcd < 0.15f || def.BaseIcd > 8.0f)
                         {
                             throw new FormatException("扳机 \"" + id + "\" 的 baseIcd 必须在 [0.15, 8.0] 范围内");

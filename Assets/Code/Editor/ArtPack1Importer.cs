@@ -42,10 +42,14 @@ namespace AiRougue.Editor
             // 2. 设置无缝地砖与墙砖贴图参数
             Texture2D floorTex = ConfigureTileTexture(TexturesDir + "/tile_floor_1.png");
             Texture2D wallTex = ConfigureTileTexture(TexturesDir + "/tile_wall_1.png");
+            Texture2D paperPlainsTex = File.Exists(TexturesDir + "/tile_paper_plains.png")
+                ? ConfigureTileTexture(TexturesDir + "/tile_paper_plains.png")
+                : floorTex;
 
             AssetDatabase.Refresh();
 
-            // 3. 创建 / 更新地牢材质
+            // 3. 创建 / 更新地牢与《未竟之页》大平原纸墨材质
+            Material paperPlainsMat = CreateOrUpdateTileMaterial(MaterialsDir + "/PaperPlains.mat", paperPlainsTex, new Vector2(14f, 14f), Color.white);
             Material startFloorMat = CreateOrUpdateTileMaterial(MaterialsDir + "/Floor1_Start.mat", floorTex, new Vector2(4f, 3.5f), new Color(0.86f, 0.92f, 1.0f));
             Material combatFloorMat = CreateOrUpdateTileMaterial(MaterialsDir + "/Floor1_Combat.mat", floorTex, new Vector2(4f, 3.5f), new Color(0.92f, 0.94f, 0.97f));
             Material buffFloorMat = CreateOrUpdateTileMaterial(MaterialsDir + "/Floor1_Buff.mat", floorTex, new Vector2(4f, 3.5f), new Color(1.04f, 0.96f, 0.80f));
@@ -102,10 +106,26 @@ namespace AiRougue.Editor
             BindVisualSprite(catalog, "char_melee", EntitiesDir + "/char_melee.png");
             BindVisualSprite(catalog, "char_archer", EntitiesDir + "/char_archer.png");
             BindVisualSprite(catalog, "char_mage", EntitiesDir + "/char_mage.png");
+            BindVisualSpriteWithFallback(catalog, "hero_yubai", EntitiesDir + "/hero_yubai.png", EntitiesDir + "/char_melee.png");
+
             BindVisualSprite(catalog, "enemy_melee", EntitiesDir + "/enemy_melee.png");
             BindVisualSprite(catalog, "enemy_ranged", EntitiesDir + "/enemy_ranged.png");
+            BindVisualSpriteWithFallback(catalog, "enemy_bone_soldier", EntitiesDir + "/enemy_bone_soldier.png", EntitiesDir + "/enemy_melee.png");
+            BindVisualSpriteWithFallback(catalog, "enemy_swamp_frog", EntitiesDir + "/enemy_swamp_frog.png", EntitiesDir + "/enemy_ranged.png");
+            BindVisualSpriteWithFallback(catalog, "enemy_wind_archer", EntitiesDir + "/enemy_wind_archer.png", EntitiesDir + "/enemy_ranged.png");
+            BindVisualSpriteWithFallback(catalog, "enemy_wood_beetle", EntitiesDir + "/enemy_wood_beetle.png", EntitiesDir + "/enemy_melee.png");
+            BindVisualSpriteWithFallback(catalog, "enemy_volcano_golem", EntitiesDir + "/enemy_volcano_golem.png", EntitiesDir + "/enemy_melee.png");
+            BindVisualSpriteWithFallback(catalog, "enemy_frost_guard", EntitiesDir + "/enemy_frost_guard.png", EntitiesDir + "/enemy_melee.png");
+
+            BindVisualSpriteWithFallback(catalog, "familiar_aju", EntitiesDir + "/familiar_aju.png", EntitiesDir + "/familiar_main.png");
             BindVisualSprite(catalog, "familiar_main", EntitiesDir + "/familiar_main.png");
             BindVisualSprite(catalog, "familiar_micro", EntitiesDir + "/familiar_micro.png");
+
+            BindVisualSpriteWithFallback(catalog, "boss_night_zhudian", EntitiesDir + "/boss_night_zhudian.png", EntitiesDir + "/boss_floor_1.png");
+            BindVisualSpriteWithFallback(catalog, "boss_night_zheye", EntitiesDir + "/boss_night_zheye.png", EntitiesDir + "/boss_floor_1.png");
+            BindVisualSpriteWithFallback(catalog, "boss_night_shan", EntitiesDir + "/boss_night_shan.png", EntitiesDir + "/boss_floor_1.png");
+            BindVisualSpriteWithFallback(catalog, "boss_final_silentking", EntitiesDir + "/boss_final_silentking.png", EntitiesDir + "/boss_floor_1.png");
+            BindVisualSpriteWithFallback(catalog, "boss_hero_lorn", EntitiesDir + "/boss_hero_lorn.png", EntitiesDir + "/boss_floor_1.png");
 
             Sprite boss1Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(EntitiesDir + "/boss_floor_1.png");
             if (boss1Sprite != null)
@@ -139,24 +159,27 @@ namespace AiRougue.Editor
             catalog.SetMaterial("wall_mat", wallMat);
             catalog.SetMaterial("corridor_mat", corridorMat);
             catalog.SetMaterial("door_mat", doorMat);
+            catalog.SetMaterial("paper_plains_mat", paperPlainsMat);
 
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
 
-            // 7. 自动绑定到 P3_DungeonRun.unity 场景
-            BindCatalogToScene(catalog);
+            // 7. 自动绑定到两个 V4 场景
+            BindCatalogToScene(catalog, ScenePath);
+            BindCatalogToScene(catalog, "Assets/Scenes/V4_PlainsFull50Min.unity");
 
-            Debug.Log("[AiRougue] Art Pack 1 一键导入与绑定完成！Catalog: " + CatalogPath + "。直接按 Play 即可体验正式美术效果！");
+            Debug.Log("[AiRougue] 《未竟之页》美术资源包导入与绑定完成！Catalog: " + CatalogPath + "。直接按 Play 即可体验彩墨六境与全套 Boss/阿句/纸偶！");
         }
 
-        private static void BindCatalogToScene(AssetCatalog catalog)
+        private static void BindCatalogToScene(AssetCatalog catalog, string targetScenePath)
         {
-            if (!File.Exists(ScenePath))
+            if (!File.Exists(targetScenePath))
             {
-                V4PlainsMvpSceneCreator.CreateScene();
+                if (targetScenePath == ScenePath) V4PlainsMvpSceneCreator.CreateScene();
+                else return;
             }
 
-            Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            Scene scene = EditorSceneManager.OpenScene(targetScenePath, OpenSceneMode.Single);
             V4PlainsRunManager manager = Object.FindObjectOfType<V4PlainsRunManager>();
             if (manager != null)
             {
@@ -168,7 +191,7 @@ namespace AiRougue.Editor
             }
             else
             {
-                Debug.LogWarning("[AiRougue] 场景中未找到 V4PlainsRunManager，请手动将 " + CatalogPath + " 拖入 assetCatalog 槽位。");
+                Debug.LogWarning("[AiRougue] 场景中未找到 V4PlainsRunManager: " + targetScenePath);
             }
         }
 
@@ -233,6 +256,19 @@ namespace AiRougue.Editor
             else
             {
                 Debug.LogWarning("[AiRougue] 未找到 Sprite 资源: " + assetPath);
+            }
+        }
+
+        private static void BindVisualSpriteWithFallback(AssetCatalog catalog, string id, string primaryPath, string fallbackPath)
+        {
+            Sprite sp = AssetDatabase.LoadAssetAtPath<Sprite>(primaryPath);
+            if (sp == null && !string.IsNullOrEmpty(fallbackPath))
+            {
+                sp = AssetDatabase.LoadAssetAtPath<Sprite>(fallbackPath);
+            }
+            if (sp != null)
+            {
+                catalog.SetVisualSprite(id, sp);
             }
         }
 

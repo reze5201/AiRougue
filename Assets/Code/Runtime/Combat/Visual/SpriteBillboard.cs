@@ -44,6 +44,8 @@ namespace AiRougue.Runtime.Combat.Visual
         private float lungeTimer;
         private float lungeDuration = 0.14f;
         private Vector3 lungeWorldDir;
+        private bool facingRight = true;
+        private float smoothedFlipScaleX = 1f;
 
         private static Sprite cachedShadowSprite;
         private static Material sharedBillboardMaterial;
@@ -158,12 +160,9 @@ namespace AiRougue.Runtime.Combat.Visual
             }
         }
 
-        public void SetFacingRight(bool facingRight)
+        public void SetFacingRight(bool right)
         {
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.flipX = !facingRight;
-            }
+            facingRight = right;
         }
 
         /// <summary>
@@ -305,38 +304,43 @@ namespace AiRougue.Runtime.Combat.Visual
                 walkPhase = Mathf.MoveTowards(walkPhase, Mathf.Round(walkPhase / Mathf.PI) * Mathf.PI, dt * 8f);
             }
 
+            // 丝滑纸片翻面缩放（消除硬切 flipX 卡顿感）
+            float targetFlip = facingRight ? 1f : -1f;
+            smoothedFlipScaleX = Mathf.Lerp(smoothedFlipScaleX, targetFlip, 1f - Mathf.Exp(-20f * dt));
+            if (Mathf.Abs(smoothedFlipScaleX) < 0.08f) smoothedFlipScaleX = targetFlip * 0.08f;
+
             // 1. 待机呼吸 + 行走弹跳
-            float breathe = Mathf.Sin(idlePhase) * 0.032f * (1f - smoothedMoveFactor * 0.6f);
-            float hop = Mathf.Abs(Mathf.Sin(walkPhase)) * 0.14f * smoothedMoveFactor;
-            float walkStretch = Mathf.Sin(walkPhase * 2f) * 0.045f * smoothedMoveFactor;
-            currentTiltDegrees = Mathf.Sin(walkPhase) * 6.5f * smoothedMoveFactor;
+            float breathe = Mathf.Sin(idlePhase) * 0.036f * (1f - smoothedMoveFactor * 0.5f);
+            float hop = Mathf.Abs(Mathf.Sin(walkPhase)) * 0.16f * smoothedMoveFactor;
+            float walkStretch = Mathf.Sin(walkPhase * 2f) * 0.055f * smoothedMoveFactor;
+            currentTiltDegrees = Mathf.Sin(walkPhase) * 7.5f * smoothedMoveFactor;
 
             float sx = 1f - breathe - walkStretch;
             float sy = 1f + breathe + walkStretch;
             Vector3 offsetLocal = new Vector3(0f, hop, 0f);
 
-            // 2. 攻击前冲 + 弹压拉伸
+            // 2. 攻击前冲（预备蓄力 → 爆发前冲拉伸）
             if (lungeTimer > 0f)
             {
                 lungeTimer = Mathf.Max(0f, lungeTimer - dt);
                 float t = 1f - (lungeTimer / lungeDuration);
-                float impulse = Mathf.Sin(t * Mathf.PI); // 0 -> 1 -> 0
-                sx += impulse * 0.13f;
-                sy -= impulse * 0.08f;
+                float impulse = t < 0.25f ? -Mathf.Sin((t / 0.25f) * Mathf.PI * 0.5f) * 0.35f : Mathf.Sin(((t - 0.25f) / 0.75f) * Mathf.PI);
+                sx += impulse * 0.16f;
+                sy -= impulse * 0.09f;
 
                 if (transform.parent != null)
                 {
                     Vector3 localLunge = transform.parent.InverseTransformDirection(lungeWorldDir);
-                    offsetLocal += localLunge * (impulse * 0.24f);
+                    offsetLocal += localLunge * (impulse * 0.28f);
                 }
 
-                float lungeTilt = (spriteRenderer != null && spriteRenderer.flipX) ? 10f : -10f;
+                float lungeTilt = !facingRight ? 12f : -12f;
                 currentTiltDegrees += lungeTilt * impulse;
             }
 
             transform.localPosition = baseLocalPos + offsetLocal;
             transform.localScale = new Vector3(
-                baseLocalScale.x * sx,
+                baseLocalScale.x * sx * smoothedFlipScaleX,
                 baseLocalScale.y * sy,
                 baseLocalScale.z);
         }

@@ -4,6 +4,7 @@ using AiRougue.Core.V4.Data;
 using AiRougue.Core.V4.Engine;
 using AiRougue.Core.V4.OpenWorld;
 using AiRougue.Runtime.Assets;
+using AiRougue.Runtime.Combat.Visual;
 using UnityEngine;
 
 namespace AiRougue.Runtime.V4.Combat
@@ -34,6 +35,9 @@ namespace AiRougue.Runtime.V4.Combat
         public IReadOnlyList<V4LootPickupActor> WorldLoot { get { return worldLoot; } }
 
         public event Action<V4EnemyActor, bool> OnEnemyDied;
+        public event Action<V4EnemyActor, float, bool, bool> OnAnyEnemyDamaged;
+        public event Action<float> OnProjectileShieldGranted;
+        public event Action<float> OnVampLeechTriggered;
         public event Action<V4SummonActor, bool> OnSummonDied;
         public event Action<V4SummonActor, float, int> OnSummonDamaged;
         public event Action<V4EnemyActor, V4Element> OnElementReactionTriggered;
@@ -68,15 +72,202 @@ namespace AiRougue.Runtime.V4.Combat
             return enemy;
         }
 
-        public V4SummonActor SpawnSummon(string carrierId, Vector3 pos, float lifetime, float damage)
+        public V4SummonActor SpawnSummon(
+            string carrierId,
+            Vector3 pos,
+            float lifetime,
+            float damage,
+            float maxHp = 22f,
+            bool isDecoy = false,
+            float decoyBoomDamage = 0f,
+            float decoyBoomRadius = 3.6f,
+            V4Element decoyBoomElement = V4Element.Earth)
         {
             V4SummonActor s = summonPool.Count > 0 ? summonPool.Pop() : CreateSummonObject();
-            s.Activate(this, nextActorId++, carrierId, pos, lifetime, damage, catalog);
+            s.Activate(this, nextActorId++, carrierId, pos, lifetime, damage, catalog, maxHp, isDecoy, decoyBoomDamage, decoyBoomRadius, decoyBoomElement);
             activeSummons.Add(s);
             return s;
         }
 
-        public void SpawnProjectile(
+        public V4SummonActor FindNearestDecoy(Vector3 pos, float maxRadius)
+        {
+            V4SummonActor best = null;
+            float bestSqr = maxRadius * maxRadius;
+            for (int i = 0; i < activeSummons.Count; i++)
+            {
+                V4SummonActor s = activeSummons[i];
+                if (s == null || !s.IsAlive || !s.IsDecoy) continue;
+                Vector3 d = s.transform.position - pos;
+                float sqr = d.x * d.x + d.z * d.z;
+                if (sqr < bestSqr)
+                {
+                    bestSqr = sqr;
+                    best = s;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 清理本局全部残留战斗实体（开新局、读档或返回标题时调用，避免幽灵敌人/弹幕/黑洞跨局残留）。
+        /// </summary>
+        public void ClearAllActive()
+        {
+            activeGravityWells.Clear();
+
+            for (int i = activeEnemies.Count - 1; i >= 0; i--)
+            {
+                V4EnemyActor e = activeEnemies[i];
+                if (e != null)
+                {
+                    e.HibernateToPool();
+                    enemyPool.Push(e);
+                }
+            }
+            activeEnemies.Clear();
+
+            for (int i = activeSummons.Count - 1; i >= 0; i--)
+            {
+                V4SummonActor s = activeSummons[i];
+                if (s != null)
+                {
+                    s.gameObject.SetActive(false);
+                    summonPool.Push(s);
+                }
+            }
+            activeSummons.Clear();
+
+            for (int i = activeFriendlyProjectiles.Count - 1; i >= 0; i--)
+            {
+                V4ProjectileActor p = activeFriendlyProjectiles[i];
+                if (p != null)
+                {
+                    p.gameObject.SetActive(false);
+                    projectilePool.Push(p);
+                }
+            }
+            activeFriendlyProjectiles.Clear();
+
+            for (int i = activeEnemyProjectiles.Count - 1; i >= 0; i--)
+            {
+                V4ProjectileActor p = activeEnemyProjectiles[i];
+                if (p != null)
+                {
+                    p.gameObject.SetActive(false);
+                    projectilePool.Push(p);
+                }
+            }
+            activeEnemyProjectiles.Clear();
+
+            for (int i = worldLoot.Count - 1; i >= 0; i--)
+            {
+                if (worldLoot[i] != null) Destroy(worldLoot[i].gameObject);
+            }
+            worldLoot.Clear();
+        }
+
+        private readonly List<GravityWellZone> activeGravityWells = new List<GravityWellZone>(8);
+
+        private sealed class GravityWellZone
+        {
+            public Vector3 Center;
+            public float Radius;
+            public float Remaining;
+            public float TickCd;
+            public float Damage;
+            public V4Element Element;
+        }
+
+        private void Update()
+        {
+            if (activeGravityWells.Count == 0) return;
+            float dt = Time.deltaTime;
+            for (int i = activeGravityWells.Count - 1; i >= 0; i--)
+            {
+                GravityWellZone gw = activeGravityWells[i];
+                gw.Remaining -= dt;
+                gw.TickCd -= dt;
+                float rSqr = gw.Radius * gw.Radius;
+                for (int eIdx = activeEnemies.Count - 1; eIdx >= 0; eIdx--)
+                {
+                    V4EnemyActor e = activeEnemies[eIdx];
+                    if (e == null || !e.IsAlive) continue;
+                    Vector3 toC = gw.Center - e.transform.position;
+                    toC.y = 0f;
+                    if (toC.sqrMagnitude <= rSqr && toC.sqrMagnitude > 0.16f)
+                    {
+                        float pull = e.Tier >= V4EnemyTier.NightBoss ? 1.8f : 5.2f;
+                        e.transform.position += toC.normalized * (pull * dt);
+                    }
+                }
+                if (gw.TickCd <= 0f)
+                {
+                    gw.TickCd = 0.32f;
+                    AnimatedShaderVfx.SpawnShockwave(gw.Center, gw.Radius, new Color(0.28f, 0.22f, 0.42f, 1f), 0.24f);
+                    ApplyAoeDamageToEnemies(gw.Center, gw.Radius, gw.Damage, gw.Element, 0f, true);
+                }
+                if (gw.Remaining <= 0f)
+                {
+                    activeGravityWells.RemoveAt(i);
+                }
+            }
+        }
+
+        public void SpawnGravityWell(Vector3 center, float radius, float duration, float tickDamage, V4Element elem)
+        {
+            center.y = 0f;
+            activeGravityWells.Add(new GravityWellZone
+            {
+                Center = center, Radius = radius, Remaining = duration, TickCd = 0.12f, Damage = tickDamage, Element = elem
+            });
+            AnimatedShaderVfx.SpawnShockwave(center, radius, new Color(0.28f, 0.22f, 0.42f, 1f), 0.30f);
+        }
+
+        public bool HasEnemyNear(Vector3 pos, float radius)
+        {
+            return FindNearestEnemy(pos, radius) != null;
+        }
+
+        public void GrantPlayerShieldFromProjectile(float amount)
+        {
+            if (OnProjectileShieldGranted != null && amount > 0f) OnProjectileShieldGranted(amount);
+        }
+
+        public void NotifyVampLeech(float amount)
+        {
+            if (OnVampLeechTriggered != null && amount > 0f) OnVampLeechTriggered(amount);
+        }
+
+        public void NotifyEnemyDamaged(V4EnemyActor enemy, float dmg, bool isCrit, bool isWeak)
+        {
+            if (OnAnyEnemyDamaged != null && enemy != null) OnAnyEnemyDamaged(enemy, dmg, isCrit, isWeak);
+        }
+
+        public int ApplyLineBeamDamage(Vector3 start, Vector3 end, float width, float damage, V4Element elem, bool isCrit, out V4EnemyActor firstHit)
+        {
+            firstHit = null;
+            start.y = 0f; end.y = 0f;
+            Vector3 seg = end - start;
+            float lenSq = Mathf.Max(0.0001f, seg.sqrMagnitude);
+            int hits = 0;
+            for (int i = activeEnemies.Count - 1; i >= 0; i--)
+            {
+                V4EnemyActor e = activeEnemies[i];
+                if (e == null || !e.IsAlive) continue;
+                Vector3 ep = e.transform.position; ep.y = 0f;
+                float t = Mathf.Clamp01(Vector3.Dot(ep - start, seg) / lenSq);
+                Vector3 closest = start + seg * t;
+                if ((ep - closest).magnitude <= width + 0.55f)
+                {
+                    if (firstHit == null) firstHit = e;
+                    hits++;
+                    e.TakeDamage(damage, elem, isCrit, true);
+                }
+            }
+            return hits;
+        }
+
+        public V4ProjectileActor SpawnProjectile(
             bool playerOwned,
             Vector3 origin,
             Vector3 dir,
@@ -101,6 +292,7 @@ namespace AiRougue.Runtime.V4.Combat
             p.Activate(this, playerOwned, origin, dir, speed, maxRange, damage, hitRadius, pierce, elem, color, sourceActorId, isPrimaryWeaponShot, isCrit);
             if (playerOwned) activeFriendlyProjectiles.Add(p);
             else activeEnemyProjectiles.Add(p);
+            return p;
         }
 
         public void NotifyPrimaryWeaponHit(V4EnemyActor target, bool isCrit)

@@ -407,6 +407,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   runManager: {fileID: 1589190411}
+  usePersonaMotionUi: 1
 --- !u!114 &1589190411
 MonoBehaviour:
   m_ObjectHideFlags: 0

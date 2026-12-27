@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using AiRougue.Core.V4.Data;
 using AiRougue.Core.V4.Engine;
 using AiRougue.Runtime.V4.App;
+using AiRougue.Runtime.V4.UI.Persona;
 using UnityEngine;
 
 namespace AiRougue.Runtime.V4.UI
@@ -35,6 +36,7 @@ namespace AiRougue.Runtime.V4.UI
 
         private void OnGUI()
         {
+            if (PersonaUiRoot.IsActive) return;
             if (runManager == null || !runManager.IsWorkshopOpen || runManager.Session == null)
             {
                 pendingCleansePhraseId = null;
@@ -97,20 +99,8 @@ namespace AiRougue.Runtime.V4.UI
             }
 
             cy += 14f;
-            GUI.Label(new Rect(rect.x + 12f, cy, rect.width - 24f, 24f), "快速切换测试武器：", normalStyle);
-            cy += 28f;
-            if (GUI.Button(new Rect(rect.x + 10f, cy, rect.width - 20f, 36f), "切换：双生短刃 (2扳机)", buttonStyle))
-            {
-                runManager.SwapWeaponCarrierForMvp("carrier_twin_daggers");
-                selectedCarrierIndex = 0;
-            }
-            cy += 42f;
-            if (GUI.Button(new Rect(rect.x + 10f, cy, rect.width - 20f, 36f), "切换：星陨长弓 (2乘区)", buttonStyle))
-            {
-                runManager.SwapWeaponCarrierForMvp("carrier_starfall_bow");
-                selectedCarrierIndex = 0;
-            }
-            cy += 48f;
+            GUI.Label(new Rect(rect.x + 12f, cy, rect.width - 24f, 44f), "本局专属武器已锁定（不可更换），可于器铭栏切换普攻形态。", normalStyle);
+            cy += 52f;
             GUI.Label(new Rect(rect.x + 12f, cy, rect.width - 24f, 24f), "50分钟长局存档点：", normalStyle);
             cy += 28f;
             if (GUI.Button(new Rect(rect.x + 10f, cy, rect.width - 20f, 36f), "保存当前局内进度", buttonStyle))
@@ -399,6 +389,7 @@ namespace AiRougue.Runtime.V4.UI
                     string destroyedName, err;
                     if (bag.TryCleanseBoundPhrase(phrase.EntryId, cleanserId, i, out freed, out destroyedName, out err))
                     {
+                        runManager.OnCleanserConsumed();
                         runManager.ShowToast("清洗成功！已销毁[" + destroyedName + "]，解绑获得 " + freed.Count + " 个自由词条！", 3.0f);
                     }
                     else
