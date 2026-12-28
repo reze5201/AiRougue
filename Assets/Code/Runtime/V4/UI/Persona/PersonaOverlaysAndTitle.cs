@@ -31,7 +31,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
         private readonly List<SelectableCard> modeCards = new List<SelectableCard>();
         private readonly List<SelectableCard> themeCards = new List<SelectableCard>();
 
-        private V4RunMode selectedMode = V4RunMode.Mvp15Min;
+        private V4RunMode selectedMode = V4RunMode.Full50Min;
         private string selectedArchetypeId = "apprentice";
         private string selectedWeaponId = "carrier_twin_daggers";
         private bool titleInitialized;
@@ -314,8 +314,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
             BuildRowSelector(root, "单局节奏：", 930f, -142f, new[]
             {
-                ("mvp", "15 分钟速测 MVP (3区·2天)"),
-                ("full", "50 分钟完整版 (6区·3天)")
+                ("full", "完整六境大平原 (6区·3天)"),
+                ("mvp", "15 分钟速测 MVP (3区·2天)")
             }, 260f, modeCards, id =>
             {
                 selectedMode = id == "full" ? V4RunMode.Full50Min : V4RunMode.Mvp15Min;

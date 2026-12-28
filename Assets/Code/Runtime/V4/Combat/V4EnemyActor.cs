@@ -40,6 +40,7 @@ namespace AiRougue.Runtime.V4.Combat
         public bool IsAlive { get { return gameObject.activeSelf && CurrentHp > 0f; } }
 
         private float moveSpeed;
+        private Vector3 homePosition;
         private float attackDamage;
         private float attackRange;
         private float attackCooldown;
@@ -150,6 +151,11 @@ namespace AiRougue.Runtime.V4.Combat
 
             playerTransform = player;
             spawnPos.y = 0f;
+            if (manager != null)
+            {
+                spawnPos = manager.ClampEnemyPosition(tier, regionId, spawnPos);
+            }
+            homePosition = spawnPos;
             transform.position = spawnPos;
 
             float scale = 1.0f;
@@ -303,7 +309,36 @@ namespace AiRougue.Runtime.V4.Combat
 
             // 若附近存在嘲讽墨影分身（E_INK_CLONE），优先被吸引朝分身移动并攻击！
             V4SummonActor tauntDecoy = manager != null ? manager.FindNearestDecoy(transform.position, 11f) : null;
+            if (tauntDecoy != null && manager != null && !manager.IsTargetValidForEnemy(Tier, RegionId, tauntDecoy.transform.position))
+            {
+                tauntDecoy = null;
+            }
             Vector3 targetWorldPos = tauntDecoy != null ? tauntDecoy.transform.position : playerTransform.position;
+
+            // 中央起笔台为绝对安全区，且普通/精英敌人绝不可跨区追击或越界攻击
+            bool canEngageTarget = manager == null || manager.IsTargetValidForEnemy(Tier, RegionId, targetWorldPos);
+            if (!canEngageTarget)
+            {
+                Vector3 toHome = homePosition - transform.position;
+                toHome.y = 0f;
+                if (toHome.magnitude > 2.2f)
+                {
+                    Vector3 homeDir = toHome.normalized;
+                    if (Mathf.Abs(homeDir.x) > 0.01f)
+                    {
+                        if (characterRig != null && characterRig.gameObject.activeSelf) characterRig.SetFacingRight(homeDir.x >= 0f);
+                        if (billboard != null && billboard.gameObject.activeSelf) billboard.SetFacingRight(homeDir.x >= 0f);
+                    }
+                    Vector3 backPos = transform.position + homeDir * (moveSpeed * 0.72f * dt);
+                    backPos.y = 0f;
+                    transform.position = manager != null ? manager.ClampEnemyPosition(Tier, RegionId, backPos) : backPos;
+                }
+                else if (manager != null)
+                {
+                    transform.position = manager.ClampEnemyPosition(Tier, RegionId, transform.position);
+                }
+                return;
+            }
 
             Vector3 toTarget = targetWorldPos - transform.position;
             toTarget.y = 0f;
@@ -340,7 +375,7 @@ namespace AiRougue.Runtime.V4.Combat
                 Vector3 steered = ComputeSteeredDirection(dir);
                 Vector3 nextPos = transform.position + steered * (spd * dt);
                 nextPos.y = 0f;
-                transform.position = nextPos;
+                transform.position = manager != null ? manager.ClampEnemyPosition(Tier, RegionId, nextPos) : nextPos;
             }
             else if (attackTimer <= 0f)
             {

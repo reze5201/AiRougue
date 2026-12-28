@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AiRougue.Core.Combat;
 using AiRougue.Core.V4.Data;
 using AiRougue.Core.V4.Engine;
 using AiRougue.Core.V4.OpenWorld;
@@ -30,6 +31,8 @@ namespace AiRougue.Runtime.V4.Combat
 
         private AssetCatalog catalog;
         private V4PlayerController player;
+        private V4PoisonRingPlanner ringPlanner;
+        private bool isInLornTrialArena;
         private int nextActorId = 100;
 
         public IReadOnlyList<V4EnemyActor> ActiveEnemies { get { return activeEnemies; } }
@@ -53,6 +56,46 @@ namespace AiRougue.Runtime.V4.Combat
             catalog = assetCatalog;
         }
 
+        public void SetWorldBounds(V4PoisonRingPlanner planner, bool inLornTrial)
+        {
+            ringPlanner = planner;
+            isInLornTrialArena = inLornTrial;
+        }
+
+        public bool IsPointInOriginSafeZone(Vector3 worldPos)
+        {
+            if (isInLornTrialArena || ringPlanner == null) return false;
+            return ringPlanner.IsInsideOriginDesk(new Vec3(worldPos.x, 0f, worldPos.z));
+        }
+
+        public bool IsTargetValidForEnemy(V4EnemyTier tier, string regionId, Vector3 targetWorldPos)
+        {
+            if (isInLornTrialArena || ringPlanner == null) return true;
+            Vec3 p = new Vec3(targetWorldPos.x, 0f, targetWorldPos.z);
+            if (ringPlanner.IsInsideOriginDesk(p))
+            {
+                return false; // 地图中央起笔台为绝对安全区，所有敌人不得入内或追击
+            }
+
+            if (tier < V4EnemyTier.NightBoss && !string.IsNullOrEmpty(regionId))
+            {
+                return ringPlanner.IsPositionInsideRegion(p, regionId, 0f);
+            }
+
+            return true;
+        }
+
+        public Vector3 ClampEnemyPosition(V4EnemyTier tier, string regionId, Vector3 worldPos)
+        {
+            worldPos.y = 0f;
+            if (isInLornTrialArena || ringPlanner == null) return worldPos;
+            Vec3 p = new Vec3(worldPos.x, 0f, worldPos.z);
+            Vec3 clamped = (tier < V4EnemyTier.NightBoss && !string.IsNullOrEmpty(regionId))
+                ? ringPlanner.ClampPositionToRegion(p, regionId, 1.6f, 2.5f)
+                : ringPlanner.ClampOutsideOriginDesk(p, 2.0f);
+            return new Vector3(clamped.X, 0f, clamped.Z);
+        }
+
         public V4EnemyActor SpawnEnemy(
             V4EnemyTier tier,
             string regionId,
@@ -68,8 +111,9 @@ namespace AiRougue.Runtime.V4.Combat
             bool isRanged,
             Vector3 pos)
         {
+            Vector3 safePos = ClampEnemyPosition(tier, regionId, pos);
             V4EnemyActor enemy = enemyPool.Count > 0 ? enemyPool.Pop() : CreateEnemyObject();
-            enemy.Activate(this, nextActorId++, tier, regionId, campId, displayName, visualId, biomeElement, maxHp, speed, damage, range, cooldown, isRanged, pos, player != null ? player.transform : null, catalog);
+            enemy.Activate(this, nextActorId++, tier, regionId, campId, displayName, visualId, biomeElement, maxHp, speed, damage, range, cooldown, isRanged, safePos, player != null ? player.transform : null, catalog);
             activeEnemies.Add(enemy);
             return enemy;
         }
@@ -199,7 +243,8 @@ namespace AiRougue.Runtime.V4.Combat
                     if (toC.sqrMagnitude <= rSqr && toC.sqrMagnitude > 0.16f)
                     {
                         float pull = e.Tier >= V4EnemyTier.NightBoss ? 1.8f : 5.2f;
-                        e.transform.position += toC.normalized * (pull * dt);
+                        Vector3 pulled = e.transform.position + toC.normalized * (pull * dt);
+                        e.transform.position = e.IsHeroLorn ? pulled : ClampEnemyPosition(e.Tier, e.RegionId, pulled);
                     }
                 }
                 if (gw.TickCd <= 0f)
@@ -615,12 +660,17 @@ namespace AiRougue.Runtime.V4.Combat
 
         public void DamagePlayerFromEnemy(float damage, int sourceActorId, bool isShatter)
         {
+            if (player != null && IsPointInOriginSafeZone(player.transform.position))
+            {
+                return; // 中央起笔台绝对安全区免疫敌方伤害
+            }
             if (OnPlayerDamagedByEnemy != null) OnPlayerDamagedByEnemy(damage, sourceActorId, isShatter);
         }
 
         public void ResolveBossShatterSlam(Vector3 center, float radius, float damage, int sourceActorId)
         {
             if (player == null || !player.IsAlive) return;
+            if (IsPointInOriginSafeZone(player.transform.position)) return;
             Vector3 d = player.transform.position - center;
             if (d.x * d.x + d.z * d.z <= radius * radius)
             {

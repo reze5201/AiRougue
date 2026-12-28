@@ -132,6 +132,29 @@ namespace AiRougue.Tests.EditMode
             Assert.IsTrue(build.EquipWeaponMod(string.Empty));
             Assert.IsNull(build.ActiveWeaponModId);
             Assert.IsFalse(build.EquipWeaponMod("WM_BOW_RICOCHET")); // 未解锁不可切换
+
+            // 验证升级奖励全部仅加成基础数值，绝不赠送秘宝、器铭或技能触发类效果
+            V4RunBuildState pureBuild = new V4RunBuildState();
+            V4PlayerRuntimeState purePlayer = new V4PlayerRuntimeState();
+            System.Random rng = new System.Random(101);
+            for (int i = 0; i < V4ExpansionCatalog.LevelBoons.Length; i++)
+            {
+                V4RelicDef r;
+                V4WeaponModDef wm;
+                string msg = pureBuild.ApplyLevelBoon(V4ExpansionCatalog.LevelBoons[i].Id, purePlayer, rng, out r, out wm);
+                Assert.IsFalse(string.IsNullOrEmpty(msg));
+                Assert.IsNull(r, "升级不得赠送秘宝: " + V4ExpansionCatalog.LevelBoons[i].Id);
+                Assert.IsNull(wm, "升级不得赠送武器器铭: " + V4ExpansionCatalog.LevelBoons[i].Id);
+            }
+            Assert.AreEqual(0, pureBuild.OwnedRelics.Count);
+            Assert.AreEqual(0, pureBuild.UnlockedWeaponMods.Count);
+            Assert.AreEqual(0f, pureBuild.CastShieldBonus, 0.0001f, "升级不得增加施法触发护盾");
+            Assert.Greater(purePlayer.LocalAdditiveBonus, 0f);
+            Assert.Greater(pureBuild.DamageReductionBonus, 0f);
+            Assert.Greater(pureBuild.StaminaRegenBonus, 0f);
+            Assert.Greater(pureBuild.AttackSpeedBonus, 0f);
+            Assert.Greater(pureBuild.MoveSpeedBonus, 0f);
+            Assert.Greater(pureBuild.MaxShieldBonus, 0f);
         }
 
         [Test]

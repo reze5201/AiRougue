@@ -14,7 +14,7 @@ namespace AiRougue.Runtime.V4.UI
     {
         [SerializeField] private V4PlainsRunManager runManager;
 
-        private V4RunMode selectedMode = V4RunMode.Mvp15Min;
+        private V4RunMode selectedMode = V4RunMode.Full50Min;
         private string selectedWeaponId = "carrier_twin_daggers";
         private bool startMenuInitialized;
         private Vector2 startMenuScroll;

@@ -262,6 +262,12 @@ namespace AiRougue.Runtime.V4.Combat
             }
             else
             {
+                // 敌方弹幕撞到中央起笔台绝对安全区边界立刻消散，无法伤及安全区内玩家
+                if (manager.IsPointInOriginSafeZone(transform.position))
+                {
+                    Recycle();
+                    return;
+                }
                 if (manager.CheckEnemyProjectileHitSummon(transform.position, hitRadius, damage, SourceActorId)
                     || manager.CheckEnemyProjectileHitPlayer(transform.position, hitRadius, damage, SourceActorId))
                 {

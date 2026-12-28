@@ -422,16 +422,20 @@ namespace AiRougue.Core.V4.OpenWorld
             IReadOnlyList<V4RegionRuntimeState> activeRegions = ringPlanner.Regions;
             for (int i = 0; i < activeRegions.Count; i++)
             {
-                V4RegionDef r = activeRegions[i].Def;
+                V4RegionRuntimeState regState = activeRegions[i];
+                V4RegionDef r = regState.Def;
+
+                // 严格参照《未竟之页》原版扇区纵深分布：
+                // 书车商店 r=40m（近起笔台易跑图），精英营地 r=61m，元素祭坛 r=77.5m
                 pois.Add(new V4PointOfInterest
                 {
                     PoiId = "poi_shop_" + r.Id,
                     RegionId = r.Id,
                     Kind = V4PoiKind.Shop,
-                    Label = r.Name + "·商店",
-                    Position = new Vec3(r.CenterX - 14f, 0f, r.CenterZ + 10f),
-                    RemainingCleanserStock = activeRegions[i].ShopCleanserStock,
-                    DropHint = "清洗液 + 区域词条"
+                    Label = r.Name + "·行脚书车",
+                    Position = ringPlanner.GetSectorPoint(regState, 40f, -9.0f),
+                    RemainingCleanserStock = regState.ShopCleanserStock,
+                    DropHint = "浣字露 + 区域活字/秘宝"
                 });
 
                 pois.Add(new V4PointOfInterest
@@ -439,9 +443,9 @@ namespace AiRougue.Core.V4.OpenWorld
                     PoiId = "poi_altar_" + r.Id,
                     RegionId = r.Id,
                     Kind = V4PoiKind.LawAltar,
-                    Label = r.Name + "·法则祭坛",
-                    Position = new Vec3(r.CenterX + 16f, 0f, r.CenterZ + 12f),
-                    DropHint = "高危挑战 → 稀有/传说自定义法则 3 选 1"
+                    Label = r.Name + "·元素祭坛",
+                    Position = ringPlanner.GetSectorPoint(regState, 77.5f, -3.8f),
+                    DropHint = "高危试炼 → 稀世法则 3 选 1 + 古词"
                 });
 
                 pois.Add(new V4PointOfInterest
@@ -450,8 +454,8 @@ namespace AiRougue.Core.V4.OpenWorld
                     RegionId = r.Id,
                     Kind = V4PoiKind.EliteCamp,
                     Label = r.Name + "·精英营地",
-                    Position = new Vec3(r.CenterX, 0f, r.CenterZ - 16f),
-                    DropHint = "必掉 " + (r.PreferredPhraseIds.Count > 0 ? r.PreferredPhraseIds[0] : "区域词组")
+                    Position = ringPlanner.GetSectorPoint(regState, 61f, 10.5f),
+                    DropHint = "必掉 " + (r.PreferredPhraseIds.Count > 0 ? r.PreferredPhraseIds[0] : "区域缚句")
                 });
             }
         }

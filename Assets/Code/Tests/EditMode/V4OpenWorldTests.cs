@@ -174,28 +174,61 @@ namespace AiRougue.Tests.EditMode
             Assert.IsNotNull(warned, "进入 RingShrink 时必须存在预警淘汰区");
             Assert.AreEqual(0f, warned.ShrinkProgress, 0.001f);
 
-            // 计算该区域某方向的 Voronoi 边界半径，取 80% 外围点与 0% 中心点
-            float boundaryR = session.RingPlanner.ComputeVoronoiBoundaryRadius(warned, 1f, 0f);
-            Vec3 centerPos = new Vec3(warned.Def.CenterX, 0f, warned.Def.CenterZ);
-            Vec3 outerPos = new Vec3(warned.Def.CenterX + boundaryR * 0.80f, 0f, warned.Def.CenterZ);
+            // 参照原版环形六扇区：中央起笔台 (r=0) 安全，扇区内侧点 (r=35m) 与外围点 (r=92m) 沿扇区中轴排布
+            Vec3 originDesk = new Vec3(0f, 0f, 0f);
+            Vec3 innerPos = session.RingPlanner.GetSectorPoint(warned, 35f);
+            Vec3 outerPos = session.RingPlanner.GetSectorPoint(warned, 92f);
 
-            // 缩圈刚开始（0%）：中心与外围都尚未被毒圈吞没
-            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(centerPos), "缩圈 0% 时中心区应安全");
-            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(outerPos), "缩圈 0% 时内侧 80% 位置应仍安全");
+            // 缩圈刚开始（0%）：起笔台、内侧与外围都尚未被蚀环吞没
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(originDesk), "中央起笔台安全");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(innerPos), "缩圈 0% 时内侧 35m 应安全");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(outerPos), "缩圈 0% 时外围 92m 应仍安全");
 
-            // 推进到缩圈 50%：外围 (80% R > 50% 安全半径) 已进蚀环，中心区 (0% R < 50% 安全半径) 仍安全
+            // 推进到缩圈 50%：safeR = 105 - 0.5*(105-15) = 60m -> 外围 92m 先被吞没，内侧 35m 仍安全
             float halfDur = session.GetShrinkTransitionSeconds() * 0.5f;
             session.Tick(halfDur, false);
             Assert.AreEqual(V4DayPhase.RingShrink, session.Phase);
             Assert.AreEqual(0.5f, warned.ShrinkProgress, 0.02f);
-            Assert.IsTrue(session.RingPlanner.IsPositionInPoison(outerPos), "缩圈 50% 时外围必须先被蚀环吞没");
-            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(centerPos), "缩圈 50% 时中心必须仍然安全，体现外围向中心渐进");
+            Assert.AreEqual(60f, session.RingPlanner.GetBiomeSafeRadius(warned), 1.5f);
+            Assert.IsTrue(session.RingPlanner.IsPositionInPoison(outerPos), "缩圈 50% 时外围 92m 必须先被蚀环吞没");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(innerPos), "缩圈 50% 时内侧 35m 必须仍然安全，体现由外向内渐进");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(originDesk), "缩圈期间中央起笔台保持安全");
 
-            // 推进到缩圈完成（100%）：该区域完全淘汰，中心也进入蚀环
+            // 推进到缩圈完成（100%）：该扇区完全褪稿，内侧 35m 也进入蚀环，起笔台依然安全
             session.Tick(halfDur + 0.5f, false);
             Assert.IsTrue(warned.IsEliminated);
             Assert.AreEqual(1f, warned.ShrinkProgress, 0.001f);
-            Assert.IsTrue(session.RingPlanner.IsPositionInPoison(centerPos), "缩圈 100% 后中心区进入蚀环");
+            Assert.IsTrue(session.RingPlanner.IsPositionInPoison(innerPos), "缩圈 100% 后扇区内侧进入蚀环");
+            Assert.IsFalse(session.RingPlanner.IsPositionInPoison(originDesk), "中央起笔台始终安全");
+        }
+
+        [Test]
+        public void M2_SixRegionOrientation_CenterAbsoluteSafeZone_AndNoCrossRegionEnemyMovement()
+        {
+            V4PoisonRingPlanner planner = new V4PoisonRingPlanner(db.RegionList, false);
+            Assert.AreEqual(6, planner.Regions.Count);
+
+            // 验证六大方位：右上 / 正右 / 右下 / 左下 / 正左 / 左上
+            Assert.AreEqual("region_bone_wastes", planner.GetRegionAtPosition(new Vec3(29f, 0f, 50f)).Def.Id);     // 右上
+            Assert.AreEqual("region_mist_swamp", planner.GetRegionAtPosition(new Vec3(58f, 0f, 0f)).Def.Id);       // 正右
+            Assert.AreEqual("region_wind_highland", planner.GetRegionAtPosition(new Vec3(29f, 0f, -50f)).Def.Id);  // 右下
+            Assert.AreEqual("region_blight_woods", planner.GetRegionAtPosition(new Vec3(-29f, 0f, -50f)).Def.Id);  // 左下
+            Assert.AreEqual("region_scorch_volcano", planner.GetRegionAtPosition(new Vec3(-58f, 0f, 0f)).Def.Id);  // 正左
+            Assert.AreEqual("region_frost_tundra", planner.GetRegionAtPosition(new Vec3(-29f, 0f, 50f)).Def.Id);   // 左上
+
+            // 验证中央绝对安全区：任何位置试图进入中央起笔台都会被推出 CenterSafeRadius 之外
+            Vec3 pushed = planner.ClampOutsideOriginDesk(new Vec3(3f, 0f, 4f), 2.0f);
+            Assert.IsFalse(planner.IsInsideOriginDesk(pushed));
+            Assert.GreaterOrEqual(Mathf.Sqrt(pushed.X * pushed.X + pushed.Z * pushed.Z), V4PoisonRingPlanner.CenterSafeRadius + 1.9f);
+
+            // 验证区域敌人绝不可跨区域或进入中央安全区：尝试把「正右·迷雾沼泽」敌人强拉到「正左·焦土火山」或中央
+            Vec3 clampedCross = planner.ClampPositionToRegion(new Vec3(-60f, 0f, 10f), "region_mist_swamp", 1.6f, 2.5f);
+            Assert.IsTrue(planner.IsPositionInsideRegion(clampedCross, "region_mist_swamp", 1.5f), "跨区拉扯后必须仍停留在迷雾沼泽内");
+            Assert.IsFalse(planner.IsInsideOriginDesk(clampedCross));
+
+            Vec3 clampedCenter = planner.ClampPositionToRegion(new Vec3(1f, 0f, 1f), "region_frost_tundra", 1.6f, 2.5f);
+            Assert.IsTrue(planner.IsPositionInsideRegion(clampedCenter, "region_frost_tundra", 1.5f), "强拉进中央后必须停在极寒冰原外侧");
+            Assert.IsFalse(planner.IsInsideOriginDesk(clampedCenter));
         }
     }
 }

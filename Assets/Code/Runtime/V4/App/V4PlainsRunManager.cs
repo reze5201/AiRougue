@@ -60,7 +60,7 @@ namespace AiRougue.Runtime.V4.App
     /// </summary>
     public sealed class V4PlainsRunManager : MonoBehaviour
     {
-        [SerializeField] private V4RunMode runMode = V4RunMode.Mvp15Min;
+        [SerializeField] private V4RunMode runMode = V4RunMode.Full50Min;
         [SerializeField] private AssetCatalog assetCatalog;
         [SerializeField] private TopDownCameraFollow cameraFollow;
         [SerializeField] private V4PlayerController player;
@@ -315,11 +315,8 @@ namespace AiRougue.Runtime.V4.App
                 player.OnShieldAbsorbed -= HandlePlayerShieldAbsorbed;
 
                 player.Initialize(session.PlayerState, session.Engine.SafetyGuard, starterWeapon, assetCatalog, cameraFollow);
-                V4RegionRuntimeState startReg = session.GetSafeSpawnRegion();
-                if (startReg != null)
-                {
-                    player.TeleportTo(new Vector3(startReg.Def.CenterX, 0f, startReg.Def.CenterZ));
-                }
+                // 参照原版《未竟之页》：开局出生在中央起笔台安全区前方，六大扇区环绕展开
+                player.TeleportTo(new Vector3(0f, 0f, -4.5f));
 
                 player.OnDisplacementStep += HandlePlayerDisplacement;
                 player.OnPrimaryAttack += HandlePlayerPrimaryAttack;
@@ -341,6 +338,7 @@ namespace AiRougue.Runtime.V4.App
                 combatPool.OnPlayerHitByBossShatter -= HandlePlayerHitByBossShatter;
 
                 combatPool.Initialize(player, assetCatalog);
+                combatPool.SetWorldBounds(session.RingPlanner, directLornReplay);
                 combatPool.OnEnemyDied += HandleEnemyDied;
                 combatPool.OnAnyEnemyDamaged += HandleAnyEnemyDamaged;
                 combatPool.OnProjectileShieldGranted += HandleProjectileShieldGranted;
@@ -397,10 +395,8 @@ namespace AiRougue.Runtime.V4.App
             float dt = Time.deltaTime;
             session.Engine.BeginFrame(Time.frameCount);
             session.Tick(dt, false);
-            if (session.Phase == V4DayPhase.RingShrink)
-            {
-                worldBuilder.SyncPoisonOverlays(session);
-            }
+            // 每帧同步外框活波、起笔台金墨滴、由外向内渐进褪稿前沿与漂浮白纸蝴蝶
+            worldBuilder.SyncPoisonOverlays(session);
             session.BuildState.TickTimers(dt, Time.time, session.PlayerState);
             session.PlayerState.MaxShield = session.BuildState.ComputeEffectiveMaxShield(session.PlayerState);
             bool isStanding = player != null && player.IsStandingStill;
@@ -930,6 +926,7 @@ namespace AiRougue.Runtime.V4.App
                     combatPool.OnPlayerDamagedByEnemy -= HandlePlayerDamagedByEnemy;
                     combatPool.OnPlayerHitByBossShatter -= HandlePlayerHitByBossShatter;
                     combatPool.Initialize(player, assetCatalog);
+                    combatPool.SetWorldBounds(session.RingPlanner, false);
                     combatPool.OnEnemyDied += HandleEnemyDied;
                     combatPool.OnAnyEnemyDamaged += HandleAnyEnemyDamaged;
                     combatPool.OnProjectileShieldGranted += HandleProjectileShieldGranted;
@@ -1078,9 +1075,16 @@ namespace AiRougue.Runtime.V4.App
         {
             if (combatPool == null || player == null) return;
             V4RegionRuntimeState safe = session.GetSafeSpawnRegion();
+            Vec3 finalPt = safe != null ? session.RingPlanner.GetSectorPoint(safe, 52f) : new Vec3(0f, 0f, 20f);
+            Vector3 nightCandidate = player.transform.position + new Vector3(0f, 0f, 12f);
+            if (session.RingPlanner.IsInsideOriginDesk(new Vec3(nightCandidate.x, 0f, nightCandidate.z)))
+            {
+                Vec3 outPt = session.RingPlanner.ClampOutsideOriginDesk(new Vec3(nightCandidate.x, 0f, nightCandidate.z), 9.0f);
+                nightCandidate = new Vector3(outPt.X, 0f, outPt.Z);
+            }
             Vector3 spawnPos = isFinal && safe != null
-                ? new Vector3(safe.Def.CenterX, 0f, safe.Def.CenterZ + 8f)
-                : player.transform.position + new Vector3(0f, 0f, 11f);
+                ? new Vector3(finalPt.X, 0f, finalPt.Z)
+                : nightCandidate;
 
             if (isFinal && session.SelectedFinalBoss != null)
             {
@@ -1126,6 +1130,7 @@ namespace AiRougue.Runtime.V4.App
         private void SpawnHeroLornBoss()
         {
             if (combatPool == null || player == null) return;
+            combatPool.SetWorldBounds(session != null ? session.RingPlanner : null, true);
             worldBuilder.SpawnLornTrialArena(player.transform.position);
             worldBuilder.SyncAtmosphere(V4DayPhase.FinalBoss, true);
             Vector3 spawnPos = player.transform.position + new Vector3(0f, 0f, 10f);

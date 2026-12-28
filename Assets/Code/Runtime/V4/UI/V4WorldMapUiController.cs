@@ -8,26 +8,39 @@ using UnityEngine;
 namespace AiRougue.Runtime.V4.UI
 {
     /// <summary>
-    /// 《未竟之页》手绘纸墨六境图志（按 M 打开并自动暂停昼夜倒计时）：
-    /// 暖宣纸卷轴底 + 中央起笔台地标 + 六境邻接路径 + 六色元素祭坛印记 + 墨雀灯书车 + 纸白墨边蚀环褪稿。
+    /// 《未竟之页》手绘纸墨圆形六境图志（按 M 打开并自动暂停昼夜倒计时）：
+    /// 严格参照原版 renderWorldMap：圆形六大扇区 + 中央起笔台 + 实时由外向内纸白渐变褪稿与朱红前沿弧 +
+    /// 墨雀灯书车圆点 + 精英红方旗 + 六色元素祭坛标点 + 珊瑚红勇者余白圆点。
     /// </summary>
     public sealed class V4WorldMapUiController : MonoBehaviour
     {
+        private const int MapTexSize = 384;
+
         [SerializeField] private V4PlainsRunManager runManager;
 
         private Texture2D paperBgTex;
-        private Texture2D mapInnerTex;
         private Texture2D btnBgTex;
+        private Texture2D circleMapTex;
+        private Color32[] mapPixels;
+        private float lastMapRedrawTime = -99f;
+        private string lastMapSignature = string.Empty;
+
         private GUIStyle panelStyle;
-        private GUIStyle innerStyle;
         private GUIStyle titleStyle;
-        private GUIStyle regionStyle;
+        private GUIStyle regionLabelStyle;
         private GUIStyle smallStyle;
         private GUIStyle buttonStyle;
 
         private void Awake()
         {
             if (runManager == null) runManager = GetComponent<V4PlainsRunManager>();
+        }
+
+        private void OnDestroy()
+        {
+            if (paperBgTex != null) Destroy(paperBgTex);
+            if (btnBgTex != null) Destroy(btnBgTex);
+            if (circleMapTex != null) Destroy(circleMapTex);
         }
 
         private void OnGUI()
@@ -39,18 +52,18 @@ namespace AiRougue.Runtime.V4.UI
 
             EnsureStyles();
             V4OpenWorldSession session = runManager.Session;
-            float w = Mathf.Min(1020f, Screen.width - 40f);
-            float h = Mathf.Min(720f, Screen.height - 40f);
+            float w = Mathf.Min(920f, Screen.width - 40f);
+            float h = Mathf.Min(700f, Screen.height - 40f);
             float x = (Screen.width - w) * 0.5f;
             float y = (Screen.height - h) * 0.5f;
 
-            // 外框墨边 + 暖宣纸底
-            DrawSolidRect(new Rect(x - 4f, y - 4f, w + 8f, h + 8f), new Color(0.12f, 0.14f, 0.22f, 0.96f));
+            // 外框墨边 + 暖宣纸卷轴底
+            DrawSolidRect(new Rect(x - 4f, y - 4f, w + 8f, h + 8f), new Color(0.14f, 0.13f, 0.16f, 0.96f));
             GUI.Box(new Rect(x, y, w, h), GUIContent.none, panelStyle);
-            DrawBorder(new Rect(x + 6f, y + 6f, w - 12f, h - 12f), 2f, new Color(0.78f, 0.58f, 0.22f, 0.75f));
+            DrawBorder(new Rect(x + 6f, y + 6f, w - 12f, h - 12f), 2f, new Color(0.78f, 0.58f, 0.22f, 0.78f));
 
-            GUI.Label(new Rect(x + 22f, y + 14f, w - 180f, 32f),
-                "《未竟之页》六境图志  |  彩境:仍在书写  ·  朱框:删线预警  ·  白页:已褪稿(蚀环)", titleStyle);
+            GUI.Label(new Rect(x + 22f, y + 14f, w - 170f, 32f),
+                "《未竟之页》六境图志  |  彩扇:仍在书写  ·  朱边:删线预警  ·  白页:由外向内褪稿", titleStyle);
 
             if (GUI.Button(new Rect(x + w - 134f, y + 12f, 114f, 34f), "合上图志 [M]", buttonStyle))
             {
@@ -58,144 +71,236 @@ namespace AiRougue.Runtime.V4.UI
                 return;
             }
 
-            Rect mapRect = new Rect(x + 22f, y + 56f, w - 44f, h - 114f);
-            GUI.Box(mapRect, GUIContent.none, innerStyle);
-            DrawBorder(mapRect, 2f, new Color(0.20f, 0.22f, 0.30f, 0.65f));
+            float canvasSize = Mathf.Min(w - 56f, h - 118f);
+            Rect mapRect = new Rect(x + (w - canvasSize) * 0.5f, y + 54f, canvasSize, canvasSize);
+            DrawBorder(new Rect(mapRect.x - 2f, mapRect.y - 2f, mapRect.width + 4f, mapRect.height + 4f), 2f, new Color(0.24f, 0.22f, 0.20f, 0.65f));
 
+            RefreshCircleMapTexture(session);
+            GUI.DrawTexture(mapRect, circleMapTex, ScaleMode.StretchToFill);
+
+            Vector2 mapCenter = new Vector2(mapRect.x + mapRect.width * 0.5f, mapRect.y + mapRect.height * 0.5f);
+            float mapMaxRadius = mapRect.width * 0.45f;
+            float scale = mapMaxRadius / V4PoisonRingPlanner.WorldRadius;
+
+            // 1. 六大扇区中文名与实时褪稿进度
             IReadOnlyList<V4RegionRuntimeState> regions = session.RingPlanner.Regions;
-
-            // 1. 先绘制六境之间的墨线通路与中央起笔台连线
-            Vector2 originPx = WorldToMapPixel(new Vec3(0f, 0f, 0f), mapRect);
-            for (int i = 0; i < regions.Count; i++)
-            {
-                V4RegionDef def = regions[i].Def;
-                Vector2 a = WorldToMapPixel(new Vec3(def.CenterX, 0f, def.CenterZ), mapRect);
-                DrawLine(originPx, a, 2f, new Color(0.55f, 0.45f, 0.30f, 0.32f));
-                for (int n = 0; n < def.Neighbors.Count; n++)
-                {
-                    V4RegionRuntimeState nb = session.RingPlanner.GetRegionState(def.Neighbors[n]);
-                    if (nb == null || string.CompareOrdinal(def.Id, nb.Def.Id) >= 0) continue;
-                    Vector2 b = WorldToMapPixel(new Vec3(nb.Def.CenterX, 0f, nb.Def.CenterZ), mapRect);
-                    bool anyDead = regions[i].IsEliminated || nb.IsEliminated;
-                    DrawLine(a, b, 3f, anyDead ? new Color(0.65f, 0.65f, 0.66f, 0.35f) : new Color(0.24f, 0.26f, 0.34f, 0.48f));
-                }
-            }
-
-            // 2. 绘制六境纸页板块（安全区显各境本色，预警加朱砂边框，淘汰褪为纸白+墨黑边！）
             for (int i = 0; i < regions.Count; i++)
             {
                 V4RegionRuntimeState r = regions[i];
-                Vector2 centerPx = WorldToMapPixel(new Vec3(r.Def.CenterX, 0f, r.Def.CenterZ), mapRect);
-                float bw = Mathf.Clamp(mapRect.width * 0.21f, 130f, 204f);
-                float bh = Mathf.Clamp(mapRect.height * 0.24f, 96f, 154f);
-                Rect box = new Rect(centerPx.x - bw * 0.5f, centerPx.y - bh * 0.5f, bw, bh);
+                float midRad = session.RingPlanner.GetSectorMidAngleRad(r);
+                float lx = mapCenter.x + Mathf.Cos(midRad) * mapMaxRadius * 0.62f;
+                float ly = mapCenter.y - Mathf.Sin(midRad) * mapMaxRadius * 0.62f;
 
-                Color fill;
-                Color borderCol;
-                string status;
-                if (r.IsEliminated)
-                {
-                    fill = new Color(0.95f, 0.94f, 0.91f, 0.92f); // 蚀环褪成空白稿纸
-                    borderCol = new Color(0.10f, 0.10f, 0.14f, 0.95f); // 墨黑波边
-                    status = "[已褪稿 · 蚀环]";
-                }
-                else if (r.IsWarnedForNextShrink && r.ShrinkProgress > 0.001f)
-                {
-                    fill = GetBiomeMapTint(r.Def.BiomeElement);
-                    borderCol = new Color(0.86f, 0.14f, 0.16f, 1f);
-                    status = "[⚠ 蚀环由外向内 " + Mathf.RoundToInt(r.ShrinkProgress * 100f) + "%]";
-                }
-                else if (r.IsWarnedForNextShrink)
-                {
-                    fill = Color.Lerp(GetBiomeMapTint(r.Def.BiomeElement), new Color(0.96f, 0.44f, 0.24f, 0.85f), 0.36f);
-                    borderCol = new Color(0.86f, 0.14f, 0.16f, 1f); // 朱笔删线预警
-                    status = "[⚠ 朱笔删线预警!]";
-                }
-                else
-                {
-                    fill = GetBiomeMapTint(r.Def.BiomeElement);
-                    borderCol = new Color(0.20f, 0.22f, 0.30f, 0.78f);
-                    status = "[安全境]";
-                }
+                string suffix = r.IsEliminated
+                    ? "\n(已褪稿)"
+                    : (r.IsWarnedForNextShrink && r.ShrinkProgress > 0.001f
+                        ? "\n(缩毒" + Mathf.RoundToInt(r.ShrinkProgress * 100f) + "%)"
+                        : (r.IsWarnedForNextShrink ? "\n[朱笔预警!]" : string.Empty));
 
-                DrawSolidRect(box, fill);
-
-                // 正在渐进缩圈时，在大地图上直观绘制由外围向中心推进的纸白蚀环与墨黑前沿线！
-                if (!r.IsEliminated && r.IsWarnedForNextShrink && r.ShrinkProgress > 0.001f)
-                {
-                    float p = Mathf.Clamp01(r.ShrinkProgress);
-                    float padX = bw * 0.5f * p;
-                    float padY = bh * 0.5f * p;
-                    Color bleachCol = new Color(0.96f, 0.95f, 0.92f, 0.88f);
-                    DrawSolidRect(new Rect(box.x, box.y, bw, padY), bleachCol);
-                    DrawSolidRect(new Rect(box.x, box.yMax - padY, bw, padY), bleachCol);
-                    DrawSolidRect(new Rect(box.x, box.y + padY, padX, Mathf.Max(0f, bh - padY * 2f)), bleachCol);
-                    DrawSolidRect(new Rect(box.xMax - padX, box.y + padY, padX, Mathf.Max(0f, bh - padY * 2f)), bleachCol);
-                    Rect innerSafe = new Rect(box.x + padX, box.y + padY, Mathf.Max(2f, bw - padX * 2f), Mathf.Max(2f, bh - padY * 2f));
-                    DrawBorder(innerSafe, 2.5f, new Color(0.10f, 0.10f, 0.14f, 0.95f));
-                }
-
-                DrawBorder(box, r.IsWarnedForNextShrink || r.IsEliminated ? 3f : 2f, borderCol);
-
-                GUI.Label(new Rect(box.x + 10f, box.y + 8f, box.width - 20f, 48f),
-                    r.Def.Name + " · " + FormatElementCn(r.Def.BiomeElement) + "\n" + status, regionStyle);
+                regionLabelStyle.normal.textColor = r.IsEliminated
+                    ? new Color(0.45f, 0.44f, 0.42f, 1f)
+                    : (r.IsWarnedForNextShrink ? new Color(0.76f, 0.14f, 0.12f, 1f) : new Color(0.14f, 0.13f, 0.16f, 1f));
+                GUI.Label(new Rect(lx - 70f, ly - 22f, 140f, 44f), r.Def.Name + suffix, regionLabelStyle);
             }
 
-            // 3. 中央地标：起笔台（石笔与悬金墨）
-            DrawSolidRect(new Rect(originPx.x - 42f, originPx.y - 18f, 84f, 36f), new Color(0.98f, 0.94f, 0.82f, 0.95f));
-            DrawBorder(new Rect(originPx.x - 42f, originPx.y - 18f, 84f, 36f), 2f, new Color(0.82f, 0.60f, 0.14f, 1f));
-            GUI.Label(new Rect(originPx.x - 38f, originPx.y - 14f, 76f, 28f), "✦ 起笔台", regionStyle);
+            // 2. 中央起笔台字标
+            regionLabelStyle.normal.textColor = new Color(0.36f, 0.29f, 0.22f, 1f);
+            GUI.Label(new Rect(mapCenter.x - 36f, mapCenter.y - 12f, 72f, 24f), "起笔台", regionLabelStyle);
 
-            // 4. 标点：墨雀灯书车 / 六色元素祭坛 / 精英活字旗
+            // 3. POI 标点（与原版一致：书车金/灰点、精英红方、祭坛六色标）
             IReadOnlyList<V4PointOfInterest> pois = session.Pois;
             for (int i = 0; i < pois.Count; i++)
             {
                 V4PointOfInterest poi = pois[i];
-                Vector2 pt = WorldToMapPixel(poi.Position, mapRect);
+                V4RegionRuntimeState reg = session.RingPlanner.GetRegionState(poi.RegionId);
+                if (reg != null && reg.IsEliminated) continue;
+
+                Vector2 pt = WorldToMapPixel(poi.Position, mapCenter, scale);
                 Color markerCol;
                 string mark;
                 if (poi.Kind == V4PoiKind.Shop)
                 {
                     markerCol = poi.RemainingCleanserStock > 0
-                        ? new Color(0.95f, 0.72f, 0.18f, 1f)
-                        : new Color(0.50f, 0.50f, 0.52f, 1f);
-                    mark = "灯·书车(" + poi.RemainingCleanserStock + ")";
+                        ? new Color(0.95f, 0.77f, 0.35f, 1f)
+                        : new Color(0.64f, 0.62f, 0.58f, 1f);
+                    mark = "书车(" + poi.RemainingCleanserStock + ")";
                 }
                 else if (poi.Kind == V4PoiKind.LawAltar)
                 {
-                    V4RegionRuntimeState reg = session.RingPlanner.GetRegionState(poi.RegionId);
                     V4Element el = reg != null ? reg.Def.BiomeElement : V4Element.Fire;
-                    markerCol = poi.IsCompleted ? new Color(0.55f, 0.55f, 0.58f, 1f) : GetElementMarkerColor(el);
+                    markerCol = poi.IsCompleted ? new Color(0.70f, 0.68f, 0.64f, 1f) : GetElementMarkerColor(el);
                     mark = poi.IsCompleted ? (FormatElementCn(el) + "坛✓") : (FormatElementCn(el) + "之祭坛");
                 }
                 else
                 {
-                    markerCol = new Color(0.84f, 0.16f, 0.22f, 1f);
-                    mark = "旗·精英";
+                    markerCol = new Color(0.79f, 0.23f, 0.17f, 1f);
+                    mark = "精英";
                 }
 
-                DrawSolidRect(new Rect(pt.x - 7f, pt.y - 7f, 14f, 14f), markerCol);
-                DrawBorder(new Rect(pt.x - 7f, pt.y - 7f, 14f, 14f), 1.5f, new Color(0.10f, 0.10f, 0.14f, 0.95f));
-                GUI.Label(new Rect(pt.x + 10f, pt.y - 11f, 108f, 24f), mark, smallStyle);
+                DrawSolidRect(new Rect(pt.x - 6f, pt.y - 6f, 12f, 12f), markerCol);
+                DrawBorder(new Rect(pt.x - 6f, pt.y - 6f, 12f, 12f), 1.5f, new Color(0.14f, 0.13f, 0.16f, 0.95f));
+                GUI.Label(new Rect(pt.x + 8f, pt.y - 10f, 84f, 22f), mark, smallStyle);
             }
 
-            // 5. 勇者余白位置（珊瑚红围巾标识）
-            Vector2 playerPx = WorldToMapPixel(session.PlayerState.Position, mapRect);
-            DrawSolidRect(new Rect(playerPx.x - 9f, playerPx.y - 9f, 18f, 18f), new Color(0.94f, 0.26f, 0.24f, 1f));
-            DrawBorder(new Rect(playerPx.x - 9f, playerPx.y - 9f, 18f, 18f), 2f, Color.white);
-            GUI.Label(new Rect(playerPx.x + 12f, playerPx.y - 12f, 76f, 26f), "余白", titleStyle);
+            // 4. 勇者余白位置（珊瑚红点 #e85342 + 白边）
+            Vector2 playerPx = WorldToMapPixel(session.PlayerState.Position, mapCenter, scale);
+            DrawSolidRect(new Rect(playerPx.x - 7f, playerPx.y - 7f, 14f, 14f), new Color(0.91f, 0.33f, 0.26f, 1f));
+            DrawBorder(new Rect(playerPx.x - 7f, playerPx.y - 7f, 14f, 14f), 2f, Color.white);
+            GUI.Label(new Rect(playerPx.x + 10f, playerPx.y - 11f, 56f, 22f), "余白", smallStyle);
 
-            GUI.Label(new Rect(x + 22f, y + h - 46f, w - 44f, 34f),
-                "图例：✦起笔台=中央原稿石笔 | 灯·书车(N)=浣字露余量 | 六色元素祭坛=律印+古词 | 旗·精英=缚句 | 珊瑚红点=勇者余白",
+            GUI.Label(new Rect(x + 22f, y + h - 42f, w - 44f, 30f),
+                "图例：中央白圈=起笔台(安全) | 金点=行脚书车(浣字露) | 彩点=元素祭坛(律印+古词) | 红方=精英营地 | 珊瑚红=勇者余白",
                 smallStyle);
         }
 
-        private static Vector2 WorldToMapPixel(Vec3 worldPos, Rect mapRect)
+        private void RefreshCircleMapTexture(V4OpenWorldSession session)
         {
-            const float worldHalfExtent = 165f;
-            float nx = Mathf.InverseLerp(-worldHalfExtent, worldHalfExtent, worldPos.X);
-            float nz = Mathf.InverseLerp(worldHalfExtent, -worldHalfExtent, worldPos.Z);
-            return new Vector2(mapRect.x + nx * mapRect.width, mapRect.y + nz * mapRect.height);
+            if (circleMapTex == null)
+            {
+                circleMapTex = new Texture2D(MapTexSize, MapTexSize, TextureFormat.RGBA32, false);
+                circleMapTex.filterMode = FilterMode.Bilinear;
+                circleMapTex.wrapMode = TextureWrapMode.Clamp;
+                mapPixels = new Color32[MapTexSize * MapTexSize];
+            }
+
+            // 仅在状态变化或缩圈动画节流刷新（~12fps）时重绘像素，打开静止时零开销
+            IReadOnlyList<V4RegionRuntimeState> regions = session.RingPlanner.Regions;
+            string sig = regions.Count.ToString();
+            for (int i = 0; i < regions.Count; i++)
+            {
+                sig += "|" + (regions[i].IsEliminated ? "E" : (regions[i].IsWarnedForNextShrink ? "W" : "A"))
+                    + Mathf.RoundToInt(regions[i].ShrinkProgress * 100f);
+            }
+            if (sig == lastMapSignature && Time.realtimeSinceStartup - lastMapRedrawTime < 0.08f)
+            {
+                return;
+            }
+            lastMapSignature = sig;
+            lastMapRedrawTime = Time.realtimeSinceStartup;
+
+            float half = MapTexSize * 0.5f;
+            float maxR = MapTexSize * 0.45f;
+            float centerR = maxR * (V4PoisonRingPlanner.CenterSafeRadius / V4PoisonRingPlanner.WorldRadius);
+            float scale = maxR / V4PoisonRingPlanner.WorldRadius;
+
+            Color bgCol = HexColor("#f6efe0");
+            Color paperWhite = HexColor("#faf7f0");
+            Color deskWhite = HexColor("#fffdf7");
+            Color deskBorder = HexColor("#8a7356");
+            Color normalBorder = HexColor("#7d6850");
+            Color inkBorder = HexColor("#242228");
+            Color warnCrimson = HexColor("#c93b2b");
+
+            int n = regions.Count;
+            float[] midRads = new float[n];
+            float[] halfSpans = new float[n];
+            float[] safePxRs = new float[n];
+            Color[] baseCols = new Color[n];
+            bool[] elimFlags = new bool[n];
+            bool[] warnFlags = new bool[n];
+            float[] progs = new float[n];
+
+            for (int i = 0; i < n; i++)
+            {
+                float sRad, eRad;
+                session.RingPlanner.GetSectorAngles(regions[i], out sRad, out eRad);
+                midRads[i] = session.RingPlanner.GetSectorMidAngleRad(regions[i]);
+                halfSpans[i] = (eRad - sRad) * 0.5f;
+                safePxRs[i] = session.RingPlanner.GetBiomeSafeRadius(regions[i]) * scale;
+                baseCols[i] = GetBiomeMapColor(regions[i].Def.Id);
+                elimFlags[i] = regions[i].IsEliminated;
+                warnFlags[i] = regions[i].IsWarnedForNextShrink;
+                progs[i] = regions[i].ShrinkProgress;
+            }
+
+            for (int py = 0; py < MapTexSize; py++)
+            {
+                // Texture2D y=0 在底部，直接对应 Unity +Z 朝上！
+                float dy = py - half;
+                int rowOff = py * MapTexSize;
+                for (int px = 0; px < MapTexSize; px++)
+                {
+                    float dx = px - half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    Color outCol = bgCol;
+
+                    if (dist <= centerR)
+                    {
+                        outCol = (dist >= centerR - 1.8f) ? deskBorder : deskWhite;
+                    }
+                    else if (dist <= maxR + 1.5f)
+                    {
+                        float ang = Mathf.Atan2(dy, dx);
+                        int bestIdx = 0;
+                        float bestDiff = 999f;
+                        for (int i = 0; i < n; i++)
+                        {
+                            float diff = Mathf.Abs(NormalizePi(ang - midRads[i]));
+                            if (diff < bestDiff)
+                            {
+                                bestDiff = diff;
+                                bestIdx = i;
+                            }
+                        }
+
+                        bool isElim = elimFlags[bestIdx];
+                        bool isWarn = warnFlags[bestIdx];
+                        float prog = progs[bestIdx];
+                        float safePx = safePxRs[bestIdx];
+
+                        outCol = isElim ? paperWhite : baseCols[bestIdx];
+
+                        // 渐进缩毒：由外向内平滑渐变纸白 + 朱红前沿弧线
+                        if (!isElim && prog > 0.001f)
+                        {
+                            if (Mathf.Abs(dist - safePx) <= 1.8f)
+                            {
+                                outCol = warnCrimson;
+                            }
+                            else if (dist > safePx - 14f)
+                            {
+                                float tBleach = Mathf.InverseLerp(safePx - 14f, safePx + 6f, dist);
+                                outCol = Color.Lerp(outCol, paperWhite, Mathf.Clamp01(tBleach));
+                            }
+                        }
+
+                        // 扇区径向边界线与外圈描边
+                        float distToEdgeArc = Mathf.Abs(bestDiff - halfSpans[bestIdx]) * dist;
+                        bool onOuterRim = dist >= maxR - 2.0f;
+                        bool onSideRim = distToEdgeArc <= 1.4f;
+                        if (onOuterRim || onSideRim)
+                        {
+                            if (isWarn && !isElim && prog <= 0.001f)
+                            {
+                                // 虚线朱笔预警边
+                                bool dash = onOuterRim ? (((int)(ang * 40f + 400f) & 1) == 0) : (((int)(dist * 0.25f) & 1) == 0);
+                                outCol = dash ? warnCrimson : outCol;
+                            }
+                            else
+                            {
+                                outCol = isElim ? inkBorder : normalBorder;
+                            }
+                        }
+                    }
+
+                    mapPixels[rowOff + px] = (Color32)outCol;
+                }
+            }
+
+            circleMapTex.SetPixels32(mapPixels);
+            circleMapTex.Apply(false);
+        }
+
+        private static Vector2 WorldToMapPixel(Vec3 worldPos, Vector2 mapCenter, float scale)
+        {
+            return new Vector2(mapCenter.x + worldPos.X * scale, mapCenter.y - worldPos.Z * scale);
+        }
+
+        private static float NormalizePi(float rad)
+        {
+            while (rad > Mathf.PI) rad -= Mathf.PI * 2f;
+            while (rad < -Mathf.PI) rad += Mathf.PI * 2f;
+            return rad;
         }
 
         private static void DrawSolidRect(Rect r, Color col)
@@ -214,29 +319,17 @@ namespace AiRougue.Runtime.V4.UI
             DrawSolidRect(new Rect(r.xMax - t, r.y, t, r.height), col);
         }
 
-        private static void DrawLine(Vector2 a, Vector2 b, float width, Color col)
+        private static Color GetBiomeMapColor(string regionId)
         {
-            Vector2 delta = b - a;
-            float len = delta.magnitude;
-            if (len < 1f) return;
-            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-            Matrix4x4 prevMat = GUI.matrix;
-            GUIUtility.RotateAroundPivot(angle, a);
-            DrawSolidRect(new Rect(a.x, a.y - width * 0.5f, len, width), col);
-            GUI.matrix = prevMat;
-        }
-
-        private static Color GetBiomeMapTint(V4Element el)
-        {
-            switch (el)
+            switch (regionId)
             {
-                case V4Element.Earth: return new Color(0.84f, 0.78f, 0.66f, 0.86f);     // 骨白赭石
-                case V4Element.Poison: return new Color(0.54f, 0.80f, 0.70f, 0.86f);    // 孔雀绿雾
-                case V4Element.Wind: return new Color(0.68f, 0.86f, 0.94f, 0.86f);      // 晴空麦金
-                case V4Element.Lightning: return new Color(0.58f, 0.82f, 0.62f, 0.86f); // 翡翠苔林
-                case V4Element.Fire: return new Color(0.86f, 0.56f, 0.44f, 0.86f);      // 赭红熔金
-                case V4Element.Ice: return new Color(0.72f, 0.86f, 0.96f, 0.86f);       // 冰蓝雪白
-                default: return new Color(0.86f, 0.84f, 0.78f, 0.86f);
+                case "region_bone_wastes": return HexColor("#e9decb");
+                case "region_mist_swamp": return HexColor("#cfe0d7");
+                case "region_wind_highland": return HexColor("#dce9ee");
+                case "region_blight_woods": return HexColor("#cbe0c5");
+                case "region_scorch_volcano": return HexColor("#e3cfc2");
+                case "region_frost_tundra": return HexColor("#d9eaf4");
+                default: return HexColor("#ece4d4");
             }
         }
 
@@ -244,12 +337,12 @@ namespace AiRougue.Runtime.V4.UI
         {
             switch (el)
             {
-                case V4Element.Earth: return new Color(0.82f, 0.64f, 0.24f, 1f);
-                case V4Element.Poison: return new Color(0.42f, 0.84f, 0.30f, 1f);
-                case V4Element.Wind: return new Color(0.32f, 0.88f, 0.76f, 1f);
-                case V4Element.Lightning: return new Color(0.68f, 0.48f, 0.98f, 1f);
-                case V4Element.Fire: return new Color(0.98f, 0.52f, 0.16f, 1f);
-                case V4Element.Ice: return new Color(0.36f, 0.78f, 0.98f, 1f);
+                case V4Element.Earth: return HexColor("#b58445");
+                case V4Element.Poison: return HexColor("#6ea832");
+                case V4Element.Wind: return HexColor("#45a89c");
+                case V4Element.Lightning: return HexColor("#8252c4");
+                case V4Element.Fire: return HexColor("#e05b2b");
+                case V4Element.Ice: return HexColor("#4290c9");
                 default: return Color.yellow;
             }
         }
@@ -268,38 +361,38 @@ namespace AiRougue.Runtime.V4.UI
             }
         }
 
+        private static Color HexColor(string hex)
+        {
+            Color c;
+            return ColorUtility.TryParseHtmlString(hex, out c) ? c : Color.white;
+        }
+
         private void EnsureStyles()
         {
             if (panelStyle != null) return;
-            paperBgTex = MakeTex(new Color(0.95f, 0.92f, 0.85f, 0.97f));
-            mapInnerTex = MakeTex(new Color(0.91f, 0.88f, 0.80f, 0.96f));
-            btnBgTex = MakeTex(new Color(0.16f, 0.18f, 0.28f, 0.96f));
+            paperBgTex = MakeTex(HexColor("#f7f1e3"));
+            btnBgTex = MakeTex(HexColor("#242228"));
 
             panelStyle = new GUIStyle(GUI.skin.box);
             panelStyle.normal.background = paperBgTex;
 
-            innerStyle = new GUIStyle(GUI.skin.box);
-            innerStyle.normal.background = mapInnerTex;
+            titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 17, fontStyle = FontStyle.Bold };
+            titleStyle.normal.textColor = HexColor("#242228");
 
-            titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
-            titleStyle.normal.textColor = new Color(0.12f, 0.13f, 0.18f, 1f);
+            regionLabelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
+            };
 
-            regionStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, wordWrap = true };
-            regionStyle.normal.textColor = new Color(0.12f, 0.13f, 0.18f, 1f);
-
-            smallStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = true };
-            smallStyle.normal.textColor = new Color(0.16f, 0.16f, 0.20f, 1f);
+            smallStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, wordWrap = true };
+            smallStyle.normal.textColor = HexColor("#2b2622");
 
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 14, fontStyle = FontStyle.Bold };
             buttonStyle.normal.background = btnBgTex;
-            buttonStyle.normal.textColor = new Color(0.98f, 0.95f, 0.88f, 1f);
-        }
-
-        private void OnDestroy()
-        {
-            if (paperBgTex != null) { Destroy(paperBgTex); paperBgTex = null; }
-            if (mapInnerTex != null) { Destroy(mapInnerTex); mapInnerTex = null; }
-            if (btnBgTex != null) { Destroy(btnBgTex); btnBgTex = null; }
+            buttonStyle.normal.textColor = HexColor("#faf7f0");
         }
 
         private static Texture2D MakeTex(Color c)
