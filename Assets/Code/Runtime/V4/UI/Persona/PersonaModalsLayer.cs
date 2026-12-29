@@ -25,6 +25,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
         // 1. Workshop
         private readonly GameObject workshopGo;
         private PersonaSkewGraphic workshopBg;
+        private PersonaSkewGraphic workshopRibbon;
         private RectTransform wsCarrierListRt;
         private RectTransform wsSlotContentRt;
         private RectTransform wsBagContentRt;
@@ -38,6 +39,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
         // 2. Shop
         private readonly GameObject shopGo;
         private PersonaSkewGraphic shopBg;
+        private PersonaSkewGraphic shopRibbon;
         private Text shopTitleText;
         private RectTransform shopContentRt;
         private V4ActiveShopModal lastShopRef;
@@ -46,6 +48,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
         // 3. 3-Choice Arcana (Boon / Law)
         private readonly GameObject arcanaGo;
         private PersonaSkewGraphic arcanaBg;
+        private PersonaSkewGraphic arcanaRibbon;
         private Text arcanaTitleText;
         private Button arcanaSkipBtn;
         private RectTransform arcanaCardsRowRt;
@@ -54,6 +57,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
         // 4. Codex
         private readonly GameObject codexGo;
         private PersonaSkewGraphic codexBg;
+        private PersonaSkewGraphic codexRibbon;
         private RectTransform codexContentRt;
         private bool codexDirty = true;
 
@@ -85,7 +89,11 @@ namespace AiRougue.Runtime.V4.UI.Persona
             if (codexGo.activeSelf != showCodex)
             {
                 codexGo.SetActive(showCodex);
-                if (showCodex) codexDirty = true;
+                if (showCodex)
+                {
+                    codexDirty = true;
+                    UiTween.AnimateModalOpen(codexGo, codexBg.rectTransform);
+                }
             }
             if (showCodex && codexDirty)
             {
@@ -106,7 +114,12 @@ namespace AiRougue.Runtime.V4.UI.Persona
             if (workshopGo.activeSelf != showWs)
             {
                 workshopGo.SetActive(showWs);
-                if (showWs) { pendingCleansePhraseId = null; workshopDirty = true; }
+                if (showWs)
+                {
+                    pendingCleansePhraseId = null;
+                    workshopDirty = true;
+                    UiTween.AnimateModalOpen(workshopGo, workshopBg.rectTransform);
+                }
             }
             if (showWs && workshopDirty)
             {
@@ -119,7 +132,11 @@ namespace AiRougue.Runtime.V4.UI.Persona
             if (shopGo.activeSelf != showShop)
             {
                 shopGo.SetActive(showShop);
-                if (showShop) shopDirty = true;
+                if (showShop)
+                {
+                    shopDirty = true;
+                    UiTween.AnimateModalOpen(shopGo, shopBg.rectTransform);
+                }
             }
             if (showShop && (shopDirty || lastShopRef != runManager.ActiveShop))
             {
@@ -131,11 +148,16 @@ namespace AiRougue.Runtime.V4.UI.Persona
             // 4. Arcana (Boon 优先于 Law)
             object activeOffer = (object)runManager.PendingBoonOffer ?? runManager.PendingLawOffer;
             bool showArcana = activeOffer != null;
-            if (arcanaGo.activeSelf != showArcana) arcanaGo.SetActive(showArcana);
+            if (arcanaGo.activeSelf != showArcana)
+            {
+                arcanaGo.SetActive(showArcana);
+                if (showArcana) UiTween.AnimateModalOpen(arcanaGo, arcanaBg.rectTransform);
+            }
             if (showArcana && lastOfferRef != activeOffer)
             {
                 lastOfferRef = activeOffer;
                 RebuildArcana(pal);
+                UiTween.StaggerPopChildren(arcanaCardsRowRt, 0.065f, 3);
             }
             else if (!showArcana)
             {
@@ -148,22 +170,24 @@ namespace AiRougue.Runtime.V4.UI.Persona
         {
             RectTransform root = PersonaUiFactory.CreateRect("WorkshopModal", parent);
             PersonaUiFactory.Stretch(root);
-            PersonaUiFactory.CreateSolidImage("Dim", root, new Color(0.01f, 0.02f, 0.05f, 0.78f));
+            PersonaUiFactory.CreateSolidImage("Dim", root, new Color(0.005f, 0.008f, 0.018f, 0.86f));
 
-            workshopBg = PersonaUiFactory.CreateSkewPanel("WsFrame", root, PersonaUiTheme.P3R.Bg, 10f, 2.5f, PersonaUiTheme.P3R.Border, new Vector2(8f, -8f), Color.black);
+            workshopBg = PersonaUiFactory.CreateSkewPanel("WsFrame", root, PersonaUiTheme.P5R.Bg, 10f, 1.6f, PersonaUiTheme.P5R.Border, new Vector2(8f, -8f), Color.black);
             RectTransform frame = workshopBg.rectTransform;
             frame.anchorMin = new Vector2(0.5f, 0.5f);
             frame.anchorMax = new Vector2(0.5f, 0.5f);
             frame.sizeDelta = new Vector2(1740f, 920f);
 
-            Text title = PersonaUiFactory.CreateText("WsTitle", frame, "五类栏位活字造句工坊  //  单人暂停中（昼夜与蚀环计时已冻结）", 22, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            workshopRibbon = CreateTopHairline("WsRibbon", frame, PersonaUiTheme.P5R.Accent);
+
+            Text title = PersonaUiFactory.CreateText("WsTitle", frame, "五类栏位活字造句工坊  //  单人暂停中（昼夜与蚀环计时已冻结）", 22, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(26f, -14f);
             title.rectTransform.sizeDelta = new Vector2(-220f, 34f);
 
-            Button closeBtn = PersonaUiFactory.CreateSkewButton("WsClose", frame, "关闭 [Tab]", 16, PersonaUiTheme.P5R.Accent, Color.white, Color.white, () => runManager.ToggleWorkshop(), 8f, 2f);
+            Button closeBtn = PersonaUiFactory.CreateSkewButton("WsClose", frame, "关闭 [Tab]", 15, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Accent, PersonaUiTheme.P5R.Accent, () => runManager.ToggleWorkshop(), 8f, 1.5f);
             RectTransform cRt = closeBtn.GetComponent<RectTransform>();
             cRt.anchorMin = new Vector2(1f, 1f);
             cRt.anchorMax = new Vector2(1f, 1f);
@@ -172,7 +196,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             cRt.sizeDelta = new Vector2(150f, 38f);
 
             // 左栏：4 载体 + 存档
-            PersonaSkewGraphic colLeft = PersonaUiFactory.CreateSkewPanel("ColLeft", frame, new Color(0.06f, 0.09f, 0.14f, 0.90f), 6f, 1.5f, new Color(1f, 1f, 1f, 0.25f));
+            PersonaSkewGraphic colLeft = PersonaUiFactory.CreateSkewPanel("ColLeft", frame, PersonaUiTheme.P5R.BgDeep, 6f, 1.2f, PersonaUiTheme.P5R.BorderSubtle);
             colLeft.rectTransform.anchorMin = new Vector2(0f, 0f);
             colLeft.rectTransform.anchorMax = new Vector2(0f, 1f);
             colLeft.rectTransform.offsetMin = new Vector2(20f, 20f);
@@ -181,7 +205,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             PersonaUiFactory.Stretch(srLeft.GetComponent<RectTransform>(), 8f, 8f, 8f, 8f);
 
             // 中栏：器铭切换 + 槽位
-            PersonaSkewGraphic colMid = PersonaUiFactory.CreateSkewPanel("ColMid", frame, new Color(0.06f, 0.09f, 0.14f, 0.90f), 6f, 1.5f, new Color(1f, 1f, 1f, 0.25f));
+            PersonaSkewGraphic colMid = PersonaUiFactory.CreateSkewPanel("ColMid", frame, PersonaUiTheme.P5R.BgDeep, 6f, 1.2f, PersonaUiTheme.P5R.BorderSubtle);
             colMid.rectTransform.anchorMin = new Vector2(0f, 0f);
             colMid.rectTransform.anchorMax = new Vector2(1f, 1f);
             colMid.rectTransform.offsetMin = new Vector2(354f, 20f);
@@ -190,13 +214,13 @@ namespace AiRougue.Runtime.V4.UI.Persona
             PersonaUiFactory.Stretch(srMid.GetComponent<RectTransform>(), 10f, 10f, 10f, 10f);
 
             // 右栏：12 格活字箱
-            PersonaSkewGraphic colRight = PersonaUiFactory.CreateSkewPanel("ColRight", frame, new Color(0.06f, 0.09f, 0.14f, 0.90f), 6f, 1.5f, new Color(1f, 1f, 1f, 0.25f));
+            PersonaSkewGraphic colRight = PersonaUiFactory.CreateSkewPanel("ColRight", frame, PersonaUiTheme.P5R.BgDeep, 6f, 1.2f, PersonaUiTheme.P5R.BorderSubtle);
             colRight.rectTransform.anchorMin = new Vector2(1f, 0f);
             colRight.rectTransform.anchorMax = new Vector2(1f, 1f);
             colRight.rectTransform.offsetMin = new Vector2(-516f, 20f);
             colRight.rectTransform.offsetMax = new Vector2(-20f, -64f);
 
-            wsBagHeaderText = PersonaUiFactory.CreateText("BagHdr", colRight.transform, "活字木箱 (0/12)", 17, PersonaUiTheme.LornGold.AccentBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            wsBagHeaderText = PersonaUiFactory.CreateText("BagHdr", colRight.transform, "活字木箱 (0/12)", 17, PersonaUiTheme.P5R.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
             wsBagHeaderText.rectTransform.anchorMin = new Vector2(0f, 1f);
             wsBagHeaderText.rectTransform.anchorMax = new Vector2(1f, 1f);
             wsBagHeaderText.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -209,13 +233,14 @@ namespace AiRougue.Runtime.V4.UI.Persona
             // 清洗液二级弹窗
             RectTransform cleanseRoot = PersonaUiFactory.CreateRect("CleanseModal", frame);
             PersonaUiFactory.Stretch(cleanseRoot);
-            PersonaUiFactory.CreateSolidImage("CleanseDim", cleanseRoot, new Color(0f, 0f, 0f, 0.72f));
-            PersonaSkewGraphic cCard = PersonaUiFactory.CreateSkewPanel("CleanseCard", cleanseRoot, PersonaUiTheme.P5R.Bg, 10f, 2.5f, PersonaUiTheme.LornGold.Accent, new Vector2(8f, -8f), Color.black);
+            PersonaUiFactory.CreateSolidImage("CleanseDim", cleanseRoot, new Color(0f, 0f, 0f, 0.80f));
+            PersonaSkewGraphic cCard = PersonaUiFactory.CreateSkewPanel("CleanseCard", cleanseRoot, PersonaUiTheme.P5R.Bg, 10f, 1.6f, PersonaUiTheme.P5R.Border, new Vector2(8f, -8f), Color.black);
             cCard.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
             cCard.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             cCard.rectTransform.sizeDelta = new Vector2(720f, 460f);
+            CreateTopHairline("CleanseRibbon", cCard.rectTransform, PersonaUiTheme.P5R.Accent);
             ScrollRect srCleanse = PersonaUiFactory.CreateScrollView("CleanseScroll", cCard.transform, out wsCleanseContentRt, 10f);
-            PersonaUiFactory.Stretch(srCleanse.GetComponent<RectTransform>(), 16f, 16f, 16f, 16f);
+            PersonaUiFactory.Stretch(srCleanse.GetComponent<RectTransform>(), 16f, 16f, 16f, 18f);
             wsCleanseOverlayGo = cleanseRoot.gameObject;
             wsCleanseOverlayGo.SetActive(false);
 
@@ -228,7 +253,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
             V4OpenWorldSession session = runManager.Session;
             V4SentenceEngine engine = session.Engine;
             V4RunBuildState build = session.BuildState;
-            workshopBg.Configure(pal.Bg, 10f, 2.5f, pal.Border, new Vector2(8f, -8f), Color.black);
+            workshopBg.Configure(pal.Bg, 10f, 1.6f, pal.Border, new Vector2(8f, -8f), Color.black);
+            if (workshopRibbon != null) workshopRibbon.Configure(pal.Accent, 8f);
 
             // 左栏
             PersonaUiFactory.ClearChildren(wsCarrierListRt);
@@ -244,8 +270,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 string tag = c.Def.CarrierType == V4CarrierType.Weapon ? "[🔒武器] " : "[核心] ";
                 string warn = (c.CompiledPlan != null && c.CompiledPlan.IsOverloaded) ? " ⚠过载" : string.Empty;
                 Button b = PersonaUiFactory.CreateSkewButton("Car_" + i, wsCarrierListRt, (isSel ? "▶ " : "") + tag + c.Def.Name + warn, 15,
-                    isSel ? Color.Lerp(pal.BgCard, pal.Accent, 0.45f) : pal.BgCard, Color.white, isSel ? pal.AccentBright : pal.Border,
-                    () => { selectedCarrierIndex = idx; workshopDirty = true; }, 8f, isSel ? 2.5f : 1.5f);
+                    isSel ? Color.Lerp(pal.BgCard, pal.Accent, 0.14f) : pal.BgCard,
+                    isSel ? pal.Text : pal.TextMuted,
+                    isSel ? pal.Accent : pal.BorderSubtle,
+                    () => { selectedCarrierIndex = idx; workshopDirty = true; }, 8f, isSel ? 1.8f : 1.0f);
                 AddLayoutHeight(b.gameObject, 52f);
             }
 
@@ -291,8 +319,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
                     bool isDefault = string.IsNullOrEmpty(build.ActiveWeaponModId);
                     Button defBtn = PersonaUiFactory.CreateSkewButton("Mod_Default", wsSlotContentRt,
                         (isDefault ? "▶ " : "") + "【原式普攻】基础攻击形态", 14,
-                        isDefault ? Color.Lerp(pal.BgCard, pal.Accent, 0.42f) : pal.BgCard, Color.white, isDefault ? pal.Gold : pal.Border,
-                        () => { runManager.EquipWeaponMod(string.Empty); workshopDirty = true; }, 8f, isDefault ? 2.5f : 1.5f);
+                        isDefault ? Color.Lerp(pal.BgCard, pal.Accent, 0.14f) : pal.BgCard,
+                        isDefault ? pal.Text : pal.TextMuted,
+                        isDefault ? pal.Accent : pal.BorderSubtle,
+                        () => { runManager.EquipWeaponMod(string.Empty); workshopDirty = true; }, 8f, isDefault ? 1.8f : 1.0f);
                     AddLayoutHeight(defBtn.gameObject, 38f);
 
                     for (int m = 0; m < mods.Count; m++)
@@ -303,10 +333,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
                         string capturedModId = wm.Id;
                         string label = (equipped ? "▶ " : "") + wm.Icon + " 【" + wm.Name + "】(" + wm.Tag + ") — " + (unlocked ? wm.Description : "未解锁 · 商店/精英/夜审/升级领悟");
                         Button mb = PersonaUiFactory.CreateSkewButton("Mod_" + wm.Id, wsSlotContentRt, label, 13,
-                            equipped ? Color.Lerp(pal.BgCard, PersonaUiTheme.LornGold.Accent, 0.38f) : pal.BgCard,
-                            unlocked ? Color.white : pal.TextMuted,
-                            equipped ? pal.Gold : new Color(1f, 1f, 1f, 0.28f),
-                            () => { runManager.EquipWeaponMod(capturedModId); workshopDirty = true; }, 8f, equipped ? 2.5f : 1.5f);
+                            equipped ? Color.Lerp(pal.BgCard, pal.Accent, 0.14f) : pal.BgCard,
+                            unlocked ? (equipped ? pal.Text : pal.TextMuted) : pal.TextMuted,
+                            equipped ? pal.Accent : pal.BorderSubtle,
+                            () => { runManager.EquipWeaponMod(capturedModId); workshopDirty = true; }, 8f, equipped ? 1.8f : 1.0f);
                         mb.interactable = unlocked;
                         AddLayoutHeight(mb.gameObject, 48f);
                     }
@@ -321,7 +351,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
                     AddInfoText(wsSlotContentRt,
                         string.Format("槽A伤害预览：基础 {0:0.#} × 成长 {1:0.00} × 元素 {2:0.00} × 共鸣 {3:0.00} × 法则 {4:0.00} = {5:0.#}",
                             bd.BaseEffectValue, bd.GrowthMultiplier, bd.ElementalMultiplier, bd.ResonanceMultiplier, bd.LawScaleFactor, est),
-                        new Color(0.88f, 0.72f, 1f, 1f), 32f);
+                        pal.Contrast, 32f);
                 }
 
                 if (plan.SlotAChainEligible && carriers.Count > 1)
@@ -361,7 +391,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
                         string status = pt.WasOverwritten ? " [被覆盖]" : " [生效]";
                         AddActionRow(wsSlotContentRt,
                             string.Format("★ {0} (P={1}): {2} [{3} → {4}]{5}", pt.LawName, pt.Priority, pt.PatchTarget, pt.BeforeValue, pt.AfterValue, status),
-                            pt.WasOverwritten ? pal.Danger : new Color(0.88f, 0.72f, 1f, 1f),
+                            pt.WasOverwritten ? pal.Danger : pal.Gold,
                             "卸下", () =>
                             {
                                 string err;
@@ -384,10 +414,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
             {
                 V4BagEntry e = bag.Entries[i];
                 string entryId = e.EntryId;
-                PersonaSkewGraphic card = PersonaUiFactory.CreateSkewPanel("Bag_" + i, wsBagContentRt, pal.BgCard, 8f, 1.5f, new Color(1f, 1f, 1f, 0.25f));
+                PersonaSkewGraphic card = PersonaUiFactory.CreateSkewPanel("Bag_" + i, wsBagContentRt, pal.BgCard, 8f, 1.2f, pal.BorderSubtle);
                 AddLayoutHeight(card.gameObject, 96f);
 
-                Text hdr = PersonaUiFactory.CreateText("Hdr", card.transform, FormatEntryKind(e) + " " + e.DisplayName + " (" + e.SlotSize + "格)", 15, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
+                Text hdr = PersonaUiFactory.CreateText("Hdr", card.transform, FormatEntryKind(e) + " " + e.DisplayName + " (" + e.SlotSize + "格)", 15, pal.Text, TextAnchor.UpperLeft, FontStyle.Bold);
                 PersonaUiFactory.Stretch(hdr.rectTransform, 14f, 58f, 12f, 6f);
 
                 Text trace = PersonaUiFactory.CreateText("Tr", card.transform, "溯源: " + e.OriginTrace, 12, pal.TextMuted, TextAnchor.UpperLeft);
@@ -396,30 +426,31 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 float bx = 14f;
                 if (e.Kind != V4BagEntryKind.Cleanser && e.Kind != V4BagEntryKind.PureCleanser && targetCar != null)
                 {
-                    Button eqBtn = PersonaUiFactory.CreateSkewButton("Eq", card.transform, "装备", 13, pal.Accent, Color.white, Color.white, () =>
+                    // 暗黑底 + 仅主操作「装备」使用主撞色边框和文字突出，不再大面积铺亮色块
+                    Button eqBtn = PersonaUiFactory.CreateSkewButton("Eq", card.transform, "装备", 13, pal.BgElevated, pal.Accent, pal.Accent, () =>
                     {
                         string err;
                         if (!engine.TryEquipFromBag(entryId, targetCar.InstanceId, out err)) runManager.ShowToast("无法装备：" + err, 2.4f);
                         else runManager.RefreshBuildTitlesAndNotify();
                         workshopDirty = true;
-                    }, 6f, 1f);
+                    }, 6f, 1.4f);
                     PlaceBottomBtn(eqBtn, bx, 86f);
                     bx += 94f;
                 }
                 if (e.Kind == V4BagEntryKind.BoundPhrase)
                 {
-                    Button clBtn = PersonaUiFactory.CreateSkewButton("Cl", card.transform, firstCleanserId != null ? "浣字解绑" : "缺清洗液", 13, PersonaUiTheme.P3R.Accent, Color.white, Color.white, () =>
+                    Button clBtn = PersonaUiFactory.CreateSkewButton("Cl", card.transform, firstCleanserId != null ? "浣字解绑" : "缺清洗液", 13, pal.BgCard, firstCleanserId != null ? pal.Text : pal.TextMuted, pal.Border, () =>
                     {
                         pendingCleansePhraseId = entryId;
                         RebuildCleanseModal(pal);
-                    }, 6f, 1f);
+                    }, 6f, 1.2f);
                     clBtn.interactable = firstCleanserId != null;
                     PlaceBottomBtn(clBtn, bx, 108f);
                     bx += 116f;
                 }
                 if (e.Kind != V4BagEntryKind.Cleanser && e.Kind != V4BagEntryKind.PureCleanser)
                 {
-                    Button salBtn = PersonaUiFactory.CreateSkewButton("Sal", card.transform, "拆解换金", 13, new Color(0.24f, 0.20f, 0.14f, 0.95f), pal.Gold, pal.Gold, () =>
+                    Button salBtn = PersonaUiFactory.CreateSkewButton("Sal", card.transform, "拆解换金", 13, pal.BgCard, pal.TextMuted, pal.BorderSubtle, () =>
                     {
                         int gold;
                         if (bag.TrySalvageEntry(entryId, out gold))
@@ -428,7 +459,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
                             runManager.ShowToast("已拆解，获得 +" + gold + " 墨金", 2.0f);
                             workshopDirty = true;
                         }
-                    }, 6f, 1f);
+                    }, 6f, 1.0f);
                     PlaceBottomBtn(salBtn, bx, 104f);
                 }
             }
@@ -477,11 +508,11 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 AddLayoutHeight(b.gameObject, 52f);
             }
 
-            Button cancel = PersonaUiFactory.CreateSkewButton("CancelCleanse", wsCleanseContentRt, "取消", 15, new Color(0.18f, 0.18f, 0.22f, 0.95f), Color.white, Color.white, () =>
+            Button cancel = PersonaUiFactory.CreateSkewButton("CancelCleanse", wsCleanseContentRt, "取消", 15, pal.BgCard, pal.Text, pal.Border, () =>
             {
                 pendingCleansePhraseId = null;
                 wsCleanseOverlayGo.SetActive(false);
-            }, 8f, 1.5f);
+            }, 8f, 1.2f);
             AddLayoutHeight(cancel.gameObject, 42f);
         }
 
@@ -520,20 +551,22 @@ namespace AiRougue.Runtime.V4.UI.Persona
             PersonaUiFactory.Stretch(root);
             PersonaUiFactory.CreateSolidImage("Dim", root, new Color(0.01f, 0.02f, 0.05f, 0.78f));
 
-            shopBg = PersonaUiFactory.CreateSkewPanel("ShopFrame", root, PersonaUiTheme.P3R.Bg, 10f, 2.5f, PersonaUiTheme.LornGold.Accent, new Vector2(8f, -8f), Color.black);
+            shopBg = PersonaUiFactory.CreateSkewPanel("ShopFrame", root, PersonaUiTheme.P5R.Bg, 10f, 1.6f, PersonaUiTheme.P5R.Border, new Vector2(8f, -8f), Color.black);
             RectTransform frame = shopBg.rectTransform;
             frame.anchorMin = new Vector2(0.5f, 0.5f);
             frame.anchorMax = new Vector2(0.5f, 0.5f);
             frame.sizeDelta = new Vector2(1060f, 780f);
 
-            shopTitleText = PersonaUiFactory.CreateText("ShopTitle", frame, "生态书车商店", 22, PersonaUiTheme.LornGold.AccentBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            shopRibbon = CreateTopHairline("ShopRibbon", frame, PersonaUiTheme.P5R.Accent);
+
+            shopTitleText = PersonaUiFactory.CreateText("ShopTitle", frame, "生态书车商店", 22, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             shopTitleText.rectTransform.anchorMin = new Vector2(0f, 1f);
             shopTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
             shopTitleText.rectTransform.pivot = new Vector2(0f, 1f);
             shopTitleText.rectTransform.anchoredPosition = new Vector2(26f, -14f);
             shopTitleText.rectTransform.sizeDelta = new Vector2(-180f, 34f);
 
-            Button closeBtn = PersonaUiFactory.CreateSkewButton("ShopClose", frame, "离开 [Esc]", 15, PersonaUiTheme.P5R.Accent, Color.white, Color.white, () => runManager.CloseShop(), 8f, 2f);
+            Button closeBtn = PersonaUiFactory.CreateSkewButton("ShopClose", frame, "离开 [Esc]", 15, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Text, PersonaUiTheme.P5R.Border, () => runManager.CloseShop(), 8f, 1.4f);
             RectTransform cRt = closeBtn.GetComponent<RectTransform>();
             cRt.anchorMin = new Vector2(1f, 1f);
             cRt.anchorMax = new Vector2(1f, 1f);
@@ -553,7 +586,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
             V4OpenWorldSession session = runManager.Session;
             V4ActiveShopModal shop = runManager.ActiveShop;
             if (shop == null) return;
-            shopBg.Configure(pal.Bg, 10f, 2.5f, pal.Gold, new Vector2(8f, -8f), Color.black);
+            shopBg.Configure(pal.Bg, 10f, 1.6f, pal.Border, new Vector2(8f, -8f), Color.black);
+            if (shopRibbon != null) shopRibbon.Configure(pal.Accent, 8f);
             shopTitleText.text = shop.RegionName + " 生态书车   |   墨金：" + session.PlayerState.Gold;
             PersonaUiFactory.ClearChildren(shopContentRt);
 
@@ -596,7 +630,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 V4WeaponModDef wm = shop.WeaponModOffer;
                 AddShopRow(shopContentRt, "★ [专属器铭改写] " + wm.Icon + " " + wm.Name + " (" + wm.Tag + ") — " + wm.Description,
                     shop.WeaponModSold ? "已觉醒" : ("觉醒 (" + wm.Price + "金)"),
-                    !shop.WeaponModSold && session.PlayerState.Gold >= wm.Price, PersonaUiTheme.LornGold.AccentBright, () =>
+                    !shop.WeaponModSold && session.PlayerState.Gold >= wm.Price, pal.Text, () =>
                     {
                         if (runManager.TryBuyShopWeaponMod()) shopDirty = true;
                     }, pal);
@@ -643,20 +677,22 @@ namespace AiRougue.Runtime.V4.UI.Persona
             PersonaUiFactory.Stretch(root);
             PersonaUiFactory.CreateSolidImage("Dim", root, new Color(0.01f, 0.02f, 0.05f, 0.82f));
 
-            arcanaBg = PersonaUiFactory.CreateSkewPanel("ArcanaFrame", root, PersonaUiTheme.P5R.Bg, 12f, 3f, PersonaUiTheme.LornGold.Accent, new Vector2(10f, -10f), Color.black);
+            arcanaBg = PersonaUiFactory.CreateSkewPanel("ArcanaFrame", root, PersonaUiTheme.P5R.Bg, 12f, 1.6f, PersonaUiTheme.P5R.Border, new Vector2(10f, -10f), Color.black);
             RectTransform frame = arcanaBg.rectTransform;
             frame.anchorMin = new Vector2(0.5f, 0.5f);
             frame.anchorMax = new Vector2(0.5f, 0.5f);
             frame.sizeDelta = new Vector2(1320f, 590f);
 
-            arcanaTitleText = PersonaUiFactory.CreateText("ArcTitle", frame, "★ 三选一恩赐", 26, PersonaUiTheme.LornGold.AccentBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            arcanaRibbon = CreateTopHairline("ArcRibbon", frame, PersonaUiTheme.P5R.Accent);
+
+            arcanaTitleText = PersonaUiFactory.CreateText("ArcTitle", frame, "★ 三选一恩赐", 26, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             arcanaTitleText.rectTransform.anchorMin = new Vector2(0f, 1f);
             arcanaTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
             arcanaTitleText.rectTransform.pivot = new Vector2(0f, 1f);
             arcanaTitleText.rectTransform.anchoredPosition = new Vector2(32f, -20f);
             arcanaTitleText.rectTransform.sizeDelta = new Vector2(-200f, 38f);
 
-            arcanaSkipBtn = PersonaUiFactory.CreateSkewButton("ArcSkip", frame, "暂不领取", 15, new Color(0.18f, 0.18f, 0.24f, 0.95f), Color.white, Color.white, () => runManager.CloseLawOfferWithoutPicking(), 8f, 1.5f);
+            arcanaSkipBtn = PersonaUiFactory.CreateSkewButton("ArcSkip", frame, "暂不领取", 15, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.TextMuted, PersonaUiTheme.P5R.Border, () => runManager.CloseLawOfferWithoutPicking(), 8f, 1.2f);
             RectTransform sRt = arcanaSkipBtn.GetComponent<RectTransform>();
             sRt.anchorMin = new Vector2(1f, 1f);
             sRt.anchorMax = new Vector2(1f, 1f);
@@ -680,7 +716,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
         private void RebuildArcana(PersonaPalette pal)
         {
             PersonaUiFactory.ClearChildren(arcanaCardsRowRt);
-            arcanaBg.Configure(pal.Bg, 12f, 3f, pal.Gold, new Vector2(10f, -10f), Color.black);
+            arcanaBg.Configure(pal.Bg, 12f, 1.6f, pal.Border, new Vector2(10f, -10f), Color.black);
+            if (arcanaRibbon != null) arcanaRibbon.Configure(pal.Accent, 8f);
 
             if (runManager.PendingBoonOffer != null)
             {
@@ -688,10 +725,11 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 arcanaTitleText.text = "★ 等级提升 Lv." + boonOffer.NewLevel + " — 基础属性成长 3 选 1";
                 arcanaSkipBtn.gameObject.SetActive(false);
 
+                // 全 3 张卡严格统一「黑灰白 + 唯一朱绯红」美学，彻底杜绝红黄蓝三色拼盘！
                 for (int i = 0; i < boonOffer.Choices.Count; i++)
                 {
                     V4LevelBoonDef b = boonOffer.Choices[i];
-                    BuildArcanaCard(arcanaCardsRowRt, b.Icon + " " + b.Name, "BASE STAT // 基础属性", b.Description, "强化属性", pal.Accent, pal, () => runManager.PickLevelBoon(b));
+                    BuildArcanaCard(arcanaCardsRowRt, b.Icon + " " + b.Name, "BASE STAT // 基础属性", b.Description, "确认强化", pal.Accent, pal, () => runManager.PickLevelBoon(b));
                 }
             }
             else if (runManager.PendingLawOffer != null)
@@ -705,31 +743,42 @@ namespace AiRougue.Runtime.V4.UI.Persona
                     V4LawDef l = lawOffer.Choices[i];
                     string detail = string.Format("改写目标：{0}\n改写内容：{1} → {2}\n优先级：{3}  |  复杂度：{4}\n绑定安全阀：{5}\n\n{6}",
                         l.PatchTarget, l.FromPattern, l.ToValue, l.Priority, l.ComplexityCost, l.HardCapId, l.Description);
-                    BuildArcanaCard(arcanaCardsRowRt, l.Name + " [" + l.Rarity + "]", "CUSTOM LAW // 自定义法则", detail, "收入活字箱", pal.Gold, pal, () => runManager.PickLawChoice(l));
+                    BuildArcanaCard(arcanaCardsRowRt, l.Name + " [" + l.Rarity + "]", "CUSTOM LAW // 自定义法则", detail, "收入活字箱", pal.Accent, pal, () => runManager.PickLawChoice(l));
                 }
             }
         }
 
         private static void BuildArcanaCard(Transform parent, string title, string kicker, string body, string btnLabel, Color accent, PersonaPalette pal, Action onPick)
         {
-            PersonaSkewGraphic card = PersonaUiFactory.CreateSkewPanel("ArcCard", parent, pal.BgCard, 10f, 2.5f, accent, new Vector2(6f, -6f), Color.black);
+            PersonaSkewGraphic card = PersonaUiFactory.CreateSkewPanel("ArcCard", parent, pal.BgCard, 10f, 1.5f, pal.Border, new Vector2(6f, -6f), Color.black);
+            card.gameObject.AddComponent<UiMotionInteractable>().Configure(1.025f, 0.985f, false);
+
+            // 顶部 4px 手术级撞色亮带（暗黑卡面上唯一亮色焦点）
+            PersonaSkewGraphic topRibbon = PersonaUiFactory.CreateSkewPanel("TopRibbon", card.transform, accent, 8f);
+            topRibbon.raycastTarget = false;
+            topRibbon.rectTransform.anchorMin = new Vector2(0f, 1f);
+            topRibbon.rectTransform.anchorMax = new Vector2(1f, 1f);
+            topRibbon.rectTransform.pivot = new Vector2(0.5f, 1f);
+            topRibbon.rectTransform.anchoredPosition = new Vector2(0f, -2f);
+            topRibbon.rectTransform.sizeDelta = new Vector2(-12f, 4f);
 
             Text kTxt = PersonaUiFactory.CreateText("K", card.transform, kicker, 13, accent, TextAnchor.UpperLeft, FontStyle.Bold);
-            PersonaUiFactory.Stretch(kTxt.rectTransform, 22f, 410f, 20f, 16f);
+            PersonaUiFactory.Stretch(kTxt.rectTransform, 22f, 404f, 20f, 18f);
 
-            Text tTxt = PersonaUiFactory.CreateText("T", card.transform, title, 23, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
-            PersonaUiFactory.Stretch(tTxt.rectTransform, 22f, 356f, 20f, 44f);
+            Text tTxt = PersonaUiFactory.CreateText("T", card.transform, title, 24, pal.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            PersonaUiFactory.Stretch(tTxt.rectTransform, 22f, 350f, 20f, 46f);
 
             Text bTxt = PersonaUiFactory.CreateText("B", card.transform, body, 16, pal.TextMuted, TextAnchor.UpperLeft);
-            PersonaUiFactory.Stretch(bTxt.rectTransform, 22f, 88f, 20f, 104f);
+            PersonaUiFactory.Stretch(bTxt.rectTransform, 22f, 88f, 20f, 108f);
 
-            Button btn = PersonaUiFactory.CreateSkewButton("PickBtn", card.transform, btnLabel, 18, accent, accent == pal.Gold ? Color.black : Color.white, Color.white, onPick, 10f, 2f);
+            // 按钮：深黑底 + 撞色亮框亮字，保持暗黑质感又清晰可点
+            Button btn = PersonaUiFactory.CreateSkewButton("PickBtn", card.transform, btnLabel, 17, pal.BgDeep, accent, accent, onPick, 10f, 1.8f);
             RectTransform bRt = btn.GetComponent<RectTransform>();
             bRt.anchorMin = new Vector2(0f, 0f);
             bRt.anchorMax = new Vector2(1f, 0f);
             bRt.pivot = new Vector2(0.5f, 0f);
             bRt.anchoredPosition = new Vector2(0f, 18f);
-            bRt.sizeDelta = new Vector2(-44f, 52f);
+            bRt.sizeDelta = new Vector2(-44f, 50f);
         }
 
         // ==================== 4. CODEX [J] ====================
@@ -739,20 +788,22 @@ namespace AiRougue.Runtime.V4.UI.Persona
             PersonaUiFactory.Stretch(root);
             PersonaUiFactory.CreateSolidImage("Dim", root, new Color(0.01f, 0.02f, 0.05f, 0.80f));
 
-            codexBg = PersonaUiFactory.CreateSkewPanel("CodexFrame", root, PersonaUiTheme.P3R.Bg, 10f, 2.5f, PersonaUiTheme.LornGold.Accent, new Vector2(8f, -8f), Color.black);
+            codexBg = PersonaUiFactory.CreateSkewPanel("CodexFrame", root, PersonaUiTheme.P5R.Bg, 10f, 1.6f, PersonaUiTheme.P5R.Border, new Vector2(8f, -8f), Color.black);
             RectTransform frame = codexBg.rectTransform;
             frame.anchorMin = new Vector2(0.5f, 0.5f);
             frame.anchorMax = new Vector2(0.5f, 0.5f);
             frame.sizeDelta = new Vector2(1240f, 840f);
 
-            Text title = PersonaUiFactory.CreateText("CodexTitle", frame, "校勘记 · 《未竟之页》三稿残忆、六枚古字与试炼手记", 22, PersonaUiTheme.LornGold.AccentBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            codexRibbon = CreateTopHairline("CodexRibbon", frame, PersonaUiTheme.P5R.Accent);
+
+            Text title = PersonaUiFactory.CreateText("CodexTitle", frame, "校勘记 · 《未竟之页》三稿残忆、六枚古字与试炼手记", 22, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(26f, -14f);
             title.rectTransform.sizeDelta = new Vector2(-180f, 34f);
 
-            Button closeBtn = PersonaUiFactory.CreateSkewButton("CodexClose", frame, "关闭 [J/Esc]", 15, PersonaUiTheme.P5R.Accent, Color.white, Color.white, () => runManager.ToggleCodex(), 8f, 2f);
+            Button closeBtn = PersonaUiFactory.CreateSkewButton("CodexClose", frame, "关闭 [J/Esc]", 15, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Text, PersonaUiTheme.P5R.Border, () => runManager.ToggleCodex(), 8f, 1.4f);
             RectTransform cRt = closeBtn.GetComponent<RectTransform>();
             cRt.anchorMin = new Vector2(1f, 1f);
             cRt.anchorMax = new Vector2(1f, 1f);
@@ -769,7 +820,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void RebuildCodex(PersonaPalette pal)
         {
-            codexBg.Configure(pal.Bg, 10f, 2.5f, pal.Gold, new Vector2(8f, -8f), Color.black);
+            codexBg.Configure(pal.Bg, 10f, 1.6f, pal.Border, new Vector2(8f, -8f), Color.black);
+            if (codexRibbon != null) codexRibbon.Configure(pal.Accent, 8f);
             PersonaUiFactory.ClearChildren(codexContentRt);
             V4UnfinishedPageMeta m = runManager.Meta;
 
@@ -797,6 +849,18 @@ namespace AiRougue.Runtime.V4.UI.Persona
         }
 
         // ==================== HELPERS ====================
+        private static PersonaSkewGraphic CreateTopHairline(string name, RectTransform frame, Color accent)
+        {
+            PersonaSkewGraphic line = PersonaUiFactory.CreateSkewPanel(name, frame, accent, 8f);
+            line.raycastTarget = false;
+            line.rectTransform.anchorMin = new Vector2(0f, 1f);
+            line.rectTransform.anchorMax = new Vector2(1f, 1f);
+            line.rectTransform.pivot = new Vector2(0.5f, 1f);
+            line.rectTransform.anchoredPosition = new Vector2(0f, -2f);
+            line.rectTransform.sizeDelta = new Vector2(-16f, 3.5f);
+            return line;
+        }
+
         private static void AddLayoutHeight(GameObject go, float h)
         {
             LayoutElement le = go.GetComponent<LayoutElement>();
@@ -819,12 +883,13 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private static void AddActionRow(RectTransform parent, string label, Color textCol, string btnLabel, Action onClick, PersonaPalette pal)
         {
-            PersonaSkewGraphic row = PersonaUiFactory.CreateSkewPanel("Row", parent, pal.BgCard, 6f, 1f, new Color(1f, 1f, 1f, 0.22f));
+            PersonaSkewGraphic row = PersonaUiFactory.CreateSkewPanel("Row", parent, pal.BgCard, 6f, 1f, pal.BorderSubtle);
             AddLayoutHeight(row.gameObject, 46f);
             Text t = PersonaUiFactory.CreateText("Lbl", row.transform, label, 14, textCol, TextAnchor.MiddleLeft);
             PersonaUiFactory.Stretch(t.rectTransform, 14f, 4f, 128f, 4f);
 
-            Button b = PersonaUiFactory.CreateSkewButton("Act", row.transform, btnLabel, 13, pal.Accent, Color.white, Color.white, onClick, 6f, 1f);
+            // 暗黑次级按钮（静默深灰底+细暗边），绝不用满屏亮色块轰炸
+            Button b = PersonaUiFactory.CreateSkewButton("Act", row.transform, btnLabel, 13, pal.BgElevated, pal.Text, pal.Border, onClick, 6f, 1.1f);
             RectTransform bRt = b.GetComponent<RectTransform>();
             bRt.anchorMin = new Vector2(1f, 0.5f);
             bRt.anchorMax = new Vector2(1f, 0.5f);
@@ -835,12 +900,15 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private static void AddShopRow(RectTransform parent, string label, string btnLabel, bool interactable, Color textCol, Action onClick, PersonaPalette pal)
         {
-            PersonaSkewGraphic row = PersonaUiFactory.CreateSkewPanel("ShopRow", parent, pal.BgCard, 8f, 1.5f, new Color(1f, 1f, 1f, 0.26f));
+            PersonaSkewGraphic row = PersonaUiFactory.CreateSkewPanel("ShopRow", parent, pal.BgCard, 8f, 1.2f, pal.BorderSubtle);
             AddLayoutHeight(row.gameObject, 64f);
             Text t = PersonaUiFactory.CreateText("Lbl", row.transform, label, 15, textCol, TextAnchor.MiddleLeft);
             PersonaUiFactory.Stretch(t.rectTransform, 18f, 6f, 180f, 6f);
 
-            Button b = PersonaUiFactory.CreateSkewButton("Buy", row.transform, btnLabel, 14, pal.Accent, Color.white, Color.white, onClick, 8f, 1.5f);
+            // 可买时用暗黑底 + 素白字与唯一朱绯红边框突出；不可买时沉入暗灰
+            Color btnTxt = interactable ? pal.Text : pal.TextMuted;
+            Color btnBorder = interactable ? pal.Accent : pal.BorderSubtle;
+            Button b = PersonaUiFactory.CreateSkewButton("Buy", row.transform, btnLabel, 14, pal.BgDeep, btnTxt, btnBorder, onClick, 8f, 1.4f);
             b.interactable = interactable;
             RectTransform bRt = b.GetComponent<RectTransform>();
             bRt.anchorMin = new Vector2(1f, 0.5f);

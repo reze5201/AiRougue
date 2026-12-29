@@ -96,13 +96,12 @@ namespace AiRougue.Runtime.V4.UI.Persona
             cutInStamp.text = string.IsNullOrEmpty(req.Stamp) ? "★" : req.Stamp;
             cutInWatermark.text = string.IsNullOrEmpty(req.Watermark) ? "页" : req.Watermark;
 
+            // 全游戏 Cut-In 严格统一为墨黑基底 + 唯一朱绯红撞色，绝不弹出蓝/黄杂色条
             Color accent = PersonaUiTheme.P5R.Accent;
-            if (req.Variant == "azure") accent = PersonaUiTheme.P3R.Accent;
-            else if (req.Variant == "gold") accent = PersonaUiTheme.LornGold.Accent;
-
-            cutInBandBg.Configure(new Color(0.04f, 0.04f, 0.07f, 0.96f), 26f, 3f, accent, new Vector2(0f, -8f), new Color(0f, 0f, 0f, 0.88f));
+            cutInBandBg.Configure(PersonaUiTheme.P5R.BgDeep, 26f, 2f, accent, new Vector2(0f, -8f), PersonaUiTheme.P5R.Shadow);
             cutInAccentStripe.Configure(accent, 22f);
             cutInKicker.color = accent;
+            cutInStamp.color = accent;
             cutInTimer = cutInDuration;
             cutInGo.SetActive(true);
         }
@@ -153,6 +152,15 @@ namespace AiRougue.Runtime.V4.UI.Persona
                     }
                     titleSelectionDirty = true;
                     RefreshTitleMeta();
+                    UiTween.DOFade(titleRootGo, 0f, 1f, 0.26f, UiEase.OutCubic);
+                    for (int i = 0; i < archCards.Count; i++)
+                    {
+                        UiTween.DOScaleFrom(archCards[i].Bg.rectTransform, new Vector3(0.92f, 0.92f, 1f), Vector3.one, 0.24f, UiEase.OutBack, 0.04f + i * 0.03f);
+                    }
+                    for (int i = 0; i < weaponCards.Count; i++)
+                    {
+                        UiTween.DOScaleFrom(weaponCards[i].Bg.rectTransform, new Vector3(0.92f, 0.92f, 1f), Vector3.one, 0.24f, UiEase.OutBack, 0.06f + i * 0.04f);
+                    }
                 }
             }
             if (showTitle)
@@ -173,7 +181,11 @@ namespace AiRougue.Runtime.V4.UI.Persona
             bool isEndFallback = !hasStory && !runManager.IsStartMenuOpen && runManager.Session != null
                 && (runManager.Session.Phase == V4DayPhase.Victory || runManager.Session.Phase == V4DayPhase.Defeat);
             bool showStory = hasStory || isEndFallback;
-            if (storyRootGo.activeSelf != showStory) storyRootGo.SetActive(showStory);
+            if (storyRootGo.activeSelf != showStory)
+            {
+                storyRootGo.SetActive(showStory);
+                if (showStory) UiTween.AnimateModalOpen(storyRootGo, storyCardBg.rectTransform);
+            }
 
             if (hasStory)
             {
@@ -182,7 +194,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 {
                     activeStoryKeyShown = sc.Key;
                     showingEndFallback = false;
-                    storyCardBg.Configure(pal.Bg, 14f, 3f, pal.Gold, new Vector2(8f, -8f), pal.Shadow);
+                    storyCardBg.Configure(pal.Bg, 14f, 1.6f, pal.Border, new Vector2(8f, -8f), pal.Shadow);
+                    storyKickerText.color = pal.Accent;
                     storyKickerText.text = sc.Badge;
                     storyTitleText.text = sc.Title;
                     storyBodyText.text = (string.IsNullOrEmpty(sc.Visual) ? string.Empty : ("【" + sc.Visual + "】\n\n")) + string.Join("\n\n", sc.Lines);
@@ -197,7 +210,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
                     activeStoryKeyShown = null;
                     V4OpenWorldSession s = runManager.Session;
                     bool win = s.Phase == V4DayPhase.Victory;
-                    storyCardBg.Configure(pal.Bg, 14f, 3f, win ? pal.Gold : pal.Danger, new Vector2(8f, -8f), pal.Shadow);
+                    storyCardBg.Configure(pal.Bg, 14f, 1.6f, win ? pal.Border : pal.Accent, new Vector2(8f, -8f), pal.Shadow);
+                    storyKickerText.color = win ? pal.Text : pal.Accent;
                     storyKickerText.text = win ? "PAGE COMPLETE // 本稿写就" : "INK EXHAUSTED // 墨尽而返";
                     storyTitleText.text = win ? "★ 大平原通关！" : "倒在了未竟的平原上";
                     int mins = Mathf.FloorToInt(s.TotalElapsedSeconds / 60f);
@@ -262,53 +276,55 @@ namespace AiRougue.Runtime.V4.UI.Persona
             RectTransform root = PersonaUiFactory.CreateRect("TitleStage", parent);
             PersonaUiFactory.Stretch(root);
 
-            titleBg = PersonaUiFactory.CreateSkewPanel("TitleBackdrop", root, new Color(0.04f, 0.05f, 0.09f, 0.96f), 0f);
+            titleBg = PersonaUiFactory.CreateSkewPanel("TitleBackdrop", root, new Color(0.030f, 0.030f, 0.036f, 0.99f), 0f);
             PersonaUiFactory.Stretch(titleBg.rectTransform);
 
-            titleAccentBeam = PersonaUiFactory.CreateSkewPanel("AccentBeam", root, new Color(0.90f, 0.11f, 0.17f, 0.22f), 140f);
+            // 极轻微暗绯斜影（极简统一单色，绝不喧宾夺主）
+            titleAccentBeam = PersonaUiFactory.CreateSkewPanel("AccentBeam", root, new Color(0.90f, 0.16f, 0.23f, 0.055f), 140f);
             titleAccentBeam.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
             titleAccentBeam.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            titleAccentBeam.rectTransform.sizeDelta = new Vector2(520f, 1300f);
+            titleAccentBeam.rectTransform.sizeDelta = new Vector2(460f, 1300f);
 
-            // 4 字错位剪纸主标题：未 竟 之 页
+            // 4 字错位墨稿主标题：3 块纯哑光炭黑 + 仅首字「未」使用唯一朱绯红印章撞色
             string[] chars = { "未", "竟", "之", "页" };
             float[] yOff = { 10f, -6f, 8f, -4f };
             for (int i = 0; i < chars.Length; i++)
             {
-                PersonaSkewGraphic chip = PersonaUiFactory.CreateSkewPanel("TitleChar_" + i, root, i == 0 || i == 3 ? PersonaUiTheme.P5R.Accent : Color.black, 12f, 2.5f, Color.white, new Vector2(6f, -6f), Color.black);
+                Color tileBg = i == 0 ? PersonaUiTheme.P5R.Accent : PersonaUiTheme.P5R.BgCard;
+                Color tileBorder = i == 0 ? PersonaUiTheme.P5R.Accent : PersonaUiTheme.P5R.Border;
+                PersonaSkewGraphic chip = PersonaUiFactory.CreateSkewPanel("TitleChar_" + i, root, tileBg, 12f, 1.6f, tileBorder, new Vector2(6f, -6f), Color.black);
                 RectTransform crt = chip.rectTransform;
                 crt.anchorMin = new Vector2(0f, 1f);
                 crt.anchorMax = new Vector2(0f, 1f);
                 crt.pivot = new Vector2(0f, 1f);
                 crt.anchoredPosition = new Vector2(76f + i * 94f, -34f + yOff[i]);
                 crt.sizeDelta = new Vector2(82f, 82f);
-                Text ct = PersonaUiFactory.CreateText("Char", crt, chars[i], 46, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                Text ct = PersonaUiFactory.CreateText("Char", crt, chars[i], 46, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
                 PersonaUiFactory.Stretch(ct.rectTransform);
             }
 
-            Text subtitle = PersonaUiFactory.CreateText("TitleSub", root, "UNFINISHED PAGE // 五类栏位活字造句肉鸽 · 职业与专属武器开局锁定 · 12器铭改写", 16, PersonaUiTheme.P3R.TextMuted, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Text subtitle = PersonaUiFactory.CreateText("TitleSub", root, "UNFINISHED PAGE // 五类栏位活字造句肉鸽 · 职业与专属武器开局锁定 · 12器铭改写", 16, PersonaUiTheme.P5R.TextMuted, TextAnchor.MiddleLeft, FontStyle.Bold);
             subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             subtitle.rectTransform.pivot = new Vector2(0f, 1f);
             subtitle.rectTransform.anchoredPosition = new Vector2(476f, -42f);
             subtitle.rectTransform.sizeDelta = new Vector2(-540f, 30f);
 
-            metaProgressText = PersonaUiFactory.CreateText("MetaProgress", root, "初稿", 15, PersonaUiTheme.LornGold.AccentBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            metaProgressText = PersonaUiFactory.CreateText("MetaProgress", root, "初稿", 15, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             metaProgressText.rectTransform.anchorMin = new Vector2(0f, 1f);
             metaProgressText.rectTransform.anchorMax = new Vector2(1f, 1f);
             metaProgressText.rectTransform.pivot = new Vector2(0f, 1f);
             metaProgressText.rectTransform.anchoredPosition = new Vector2(476f, -76f);
             metaProgressText.rectTransform.sizeDelta = new Vector2(-540f, 28f);
 
-            // 主题与节奏行
-            BuildRowSelector(root, "UI 动效风格：", 76f, -142f, new[]
+            // 视觉风格与单局节奏行（仅保留统一单色选项，绝无蓝/黄混搭）
+            BuildRowSelector(root, "视觉风格：", 76f, -142f, new[]
             {
-                ("auto", "双魂自动 (昼P3R/夜P5R)"),
-                ("p5r", "P5R 炽红"),
-                ("p3r", "P3R 蔚蓝")
-            }, 220f, themeCards, id =>
+                ("p5r", "墨黑朱批 (黑灰白+朱红)"),
+                ("p3r", "极简纯墨 (纯粹黑灰白)")
+            }, 240f, themeCards, id =>
             {
-                PersonaThemeMode m = id == "p5r" ? PersonaThemeMode.P5R : (id == "p3r" ? PersonaThemeMode.P3R : PersonaThemeMode.Auto);
+                PersonaThemeMode m = id == "p3r" ? PersonaThemeMode.P3R : PersonaThemeMode.P5R;
                 if (onSetThemeMode != null) onSetThemeMode(m);
             });
 
@@ -348,7 +364,9 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
                 Button btn = card.gameObject.AddComponent<Button>();
                 btn.targetGraphic = card;
-                btn.onClick.AddListener(() => { selectedArchetypeId = capturedId; titleSelectionDirty = true; });
+                PersonaSkewGraphic capturedCard = card;
+                btn.onClick.AddListener(() => { selectedArchetypeId = capturedId; titleSelectionDirty = true; UiTween.DOPunchScale(capturedCard.rectTransform, 0.06f, 0.18f); });
+                card.gameObject.AddComponent<UiMotionInteractable>().Configure(1.028f, 0.97f, false);
 
                 Text title = PersonaUiFactory.CreateText("Title", crt, arch.Icon + " " + arch.Name, 16, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
                 PersonaUiFactory.Stretch(title.rectTransform, 16f, 82f, 12f, 10f);
@@ -391,7 +409,9 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
                 Button btn = card.gameObject.AddComponent<Button>();
                 btn.targetGraphic = card;
-                btn.onClick.AddListener(() => { selectedWeaponId = wid; titleSelectionDirty = true; UpdateWeaponModPreview(); });
+                PersonaSkewGraphic capturedWCard = card;
+                btn.onClick.AddListener(() => { selectedWeaponId = wid; titleSelectionDirty = true; UpdateWeaponModPreview(); UiTween.DOPunchScale(capturedWCard.rectTransform, 0.06f, 0.18f); });
+                card.gameObject.AddComponent<UiMotionInteractable>().Configure(1.028f, 0.97f, false);
 
                 Text title = PersonaUiFactory.CreateText("Title", crt, "🔒 " + weapons[i].Item2, 18, Color.white, TextAnchor.UpperLeft, FontStyle.Bold);
                 PersonaUiFactory.Stretch(title.rectTransform, 16f, 82f, 12f, 10f);
@@ -402,23 +422,23 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 weaponCards.Add(new SelectableCard { Id = wid, Bg = card, Title = title });
             }
 
-            // 器铭预览条
-            PersonaSkewGraphic modPreviewBg = PersonaUiFactory.CreateSkewPanel("ModPreview", root, new Color(0.06f, 0.08f, 0.13f, 0.94f), 12f, 2f, PersonaUiTheme.LornGold.Accent, new Vector2(5f, -5f), Color.black);
+            // 器铭预览条（沉稳暗黑炭灰底 + 暗钢边框）
+            PersonaSkewGraphic modPreviewBg = PersonaUiFactory.CreateSkewPanel("ModPreview", root, new Color(0.055f, 0.060f, 0.080f, 0.97f), 12f, 1.5f, PersonaUiTheme.P5R.Border, new Vector2(5f, -5f), Color.black);
             modPreviewBg.rectTransform.anchorMin = new Vector2(0f, 1f);
             modPreviewBg.rectTransform.anchorMax = new Vector2(1f, 1f);
             modPreviewBg.rectTransform.pivot = new Vector2(0f, 1f);
             modPreviewBg.rectTransform.anchoredPosition = new Vector2(76f, -542f);
             modPreviewBg.rectTransform.sizeDelta = new Vector2(-152f, 134f);
 
-            weaponModPreviewText = PersonaUiFactory.CreateText("ModPreviewTxt", modPreviewBg.transform, string.Empty, 15, PersonaUiTheme.LornGold.Text, TextAnchor.MiddleLeft);
+            weaponModPreviewText = PersonaUiFactory.CreateText("ModPreviewTxt", modPreviewBg.transform, string.Empty, 15, PersonaUiTheme.P5R.TextMuted, TextAnchor.MiddleLeft);
             PersonaUiFactory.Stretch(weaponModPreviewText.rectTransform, 22f, 10f, 22f, 10f);
             UpdateWeaponModPreview();
 
-            // 底部行动按钮栏
-            Button startBtn = PersonaUiFactory.CreateSkewButton("StartRunBtn", root, "▶ 翻开此页 · 开始生存！", 22, PersonaUiTheme.P5R.Accent, Color.white, Color.white, () =>
+            // 底部行动按钮栏：全屏唯一主高亮撞色按钮「翻开此页 · 开始生存」，其余辅助按钮全部保持低调哑光暗黑
+            Button startBtn = PersonaUiFactory.CreateSkewButton("StartRunBtn", root, "▶ 翻开此页 · 开始生存", 22, PersonaUiTheme.P5R.Accent, Color.white, PersonaUiTheme.P5R.AccentBright, () =>
             {
                 runManager.StartNewRun(selectedMode, selectedWeaponId, selectedArchetypeId, false);
-            }, 14f, 3f);
+            }, 14f, 2f, true);
             RectTransform sRt = startBtn.GetComponent<RectTransform>();
             sRt.anchorMin = new Vector2(0f, 0f);
             sRt.anchorMax = new Vector2(0f, 0f);
@@ -426,10 +446,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
             sRt.anchoredPosition = new Vector2(76f, 54f);
             sRt.sizeDelta = new Vector2(420f, 68f);
 
-            loadSaveBtn = PersonaUiFactory.CreateSkewButton("LoadSaveBtn", root, "续读夜审存档", 18, PersonaUiTheme.P3R.BgCard, Color.white, PersonaUiTheme.P3R.Border, () =>
+            loadSaveBtn = PersonaUiFactory.CreateSkewButton("LoadSaveBtn", root, "续读夜审存档", 18, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Text, PersonaUiTheme.P5R.Border, () =>
             {
                 runManager.TryLoadAutoCheckpoint();
-            }, 12f, 2f);
+            }, 12f, 1.4f);
             RectTransform lRt = loadSaveBtn.GetComponent<RectTransform>();
             lRt.anchorMin = new Vector2(0f, 0f);
             lRt.anchorMax = new Vector2(0f, 0f);
@@ -437,10 +457,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
             lRt.anchoredPosition = new Vector2(520f, 54f);
             lRt.sizeDelta = new Vector2(240f, 68f);
 
-            lornReplayBtn = PersonaUiFactory.CreateSkewButton("LornReplayBtn", root, "★ 终页试炼 · 重挑勇者洛恩", 18, PersonaUiTheme.LornGold.Accent, Color.black, Color.white, () =>
+            lornReplayBtn = PersonaUiFactory.CreateSkewButton("LornReplayBtn", root, "★ 终页试炼 · 勇者洛恩", 18, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Text, PersonaUiTheme.P5R.Border, () =>
             {
                 runManager.StartNewRun(selectedMode, selectedWeaponId, selectedArchetypeId, true);
-            }, 12f, 2.5f);
+            }, 12f, 1.4f);
             RectTransform rRt = lornReplayBtn.GetComponent<RectTransform>();
             rRt.anchorMin = new Vector2(0f, 0f);
             rRt.anchorMax = new Vector2(0f, 0f);
@@ -448,10 +468,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
             rRt.anchoredPosition = new Vector2(784f, 54f);
             rRt.sizeDelta = new Vector2(320f, 68f);
 
-            Button codexBtn = PersonaUiFactory.CreateSkewButton("TitleCodexBtn", root, "校勘记 · 古字/测试", 18, PersonaUiTheme.P3R.BgCard, PersonaUiTheme.LornGold.AccentBright, PersonaUiTheme.LornGold.Accent, () =>
+            Button codexBtn = PersonaUiFactory.CreateSkewButton("TitleCodexBtn", root, "校勘记 · 古字/测试", 18, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.TextMuted, PersonaUiTheme.P5R.Border, () =>
             {
                 runManager.OpenCodexFromTitle();
-            }, 12f, 2f);
+            }, 12f, 1.4f);
             RectTransform cRt = codexBtn.GetComponent<RectTransform>();
             cRt.anchorMin = new Vector2(1f, 0f);
             cRt.anchorMax = new Vector2(1f, 0f);
@@ -485,7 +505,9 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
                 Button btn = bg.gameObject.AddComponent<Button>();
                 btn.targetGraphic = bg;
-                btn.onClick.AddListener(() => onPick(id));
+                PersonaSkewGraphic capBg = bg;
+                btn.onClick.AddListener(() => { onPick(id); UiTween.DOPunchScale(capBg.rectTransform, 0.06f, 0.16f); });
+                bg.gameObject.AddComponent<UiMotionInteractable>().Configure(1.03f, 0.97f, false);
 
                 Text t = PersonaUiFactory.CreateText("Txt", rt, txt, 14, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
                 PersonaUiFactory.Stretch(t.rectTransform, 8f, 2f, 8f, 2f);
@@ -507,22 +529,28 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void RefreshTitleSelections(PersonaPalette pal, PersonaThemeMode themeMode)
         {
-            string themeId = themeMode == PersonaThemeMode.P5R ? "p5r" : (themeMode == PersonaThemeMode.P3R ? "p3r" : "auto");
+            string themeId = themeMode == PersonaThemeMode.P3R ? "p3r" : "p5r";
             string modeId = selectedMode == V4RunMode.Full50Min ? "full" : "mvp";
 
-            ApplySelectionVisuals(themeCards, themeId, pal.Accent, pal.BgCard, pal.Border);
-            ApplySelectionVisuals(modeCards, modeId, pal.Accent, pal.BgCard, pal.Border);
-            ApplySelectionVisuals(archCards, selectedArchetypeId, pal.Accent, pal.BgCard, pal.Border);
-            ApplySelectionVisuals(weaponCards, selectedWeaponId, PersonaUiTheme.LornGold.Accent, pal.BgCard, pal.Border);
+            // 全屏严格单色统一：未选中项为静默哑光深灰，所有选中项统一用同一个主撞色（朱绯红）高亮，绝不同屏混红黄蓝！
+            Color darkIdle = pal.BgCard;
+            Color subtleRim = pal.Border;
+            titleAccentBeam.Configure(new Color(pal.Accent.r, pal.Accent.g, pal.Accent.b, 0.055f), 140f);
+
+            ApplySelectionVisuals(themeCards, themeId, pal.Accent, darkIdle, subtleRim);
+            ApplySelectionVisuals(modeCards, modeId, pal.Accent, darkIdle, subtleRim);
+            ApplySelectionVisuals(archCards, selectedArchetypeId, pal.Accent, darkIdle, subtleRim);
+            ApplySelectionVisuals(weaponCards, selectedWeaponId, pal.Accent, darkIdle, subtleRim);
         }
 
-        private static void ApplySelectionVisuals(List<SelectableCard> list, string activeId, Color activeCol, Color idleCol, Color border)
+        private static void ApplySelectionVisuals(List<SelectableCard> list, string activeId, Color activeCol, Color idleCol, Color idleBorder)
         {
             for (int i = 0; i < list.Count; i++)
             {
                 bool on = list[i].Id == activeId;
-                list[i].Bg.Configure(on ? Color.Lerp(idleCol, activeCol, 0.34f) : idleCol, 12f, on ? 3f : 1.5f, on ? activeCol : new Color(border.r, border.g, border.b, 0.32f), new Vector2(5f, -5f), Color.black);
-                list[i].Title.color = on ? Color.white : new Color(0.88f, 0.90f, 0.95f, 1f);
+                Color fill = on ? Color.Lerp(idleCol, activeCol, 0.14f) : idleCol;
+                list[i].Bg.Configure(fill, 12f, on ? 2.0f : 1.1f, on ? activeCol : idleBorder, new Vector2(5f, -5f), Color.black);
+                list[i].Title.color = on ? Color.white : new Color(0.76f, 0.76f, 0.80f, 1f);
             }
         }
 
@@ -530,15 +558,23 @@ namespace AiRougue.Runtime.V4.UI.Persona
         {
             RectTransform root = PersonaUiFactory.CreateRect("StoryStage", parent);
             PersonaUiFactory.Stretch(root);
-            PersonaUiFactory.CreateSolidImage("Backdrop", root, new Color(0.02f, 0.02f, 0.05f, 0.88f));
+            PersonaUiFactory.CreateSolidImage("Backdrop", root, new Color(0.01f, 0.01f, 0.015f, 0.88f));
 
-            storyCardBg = PersonaUiFactory.CreateSkewPanel("StoryCard", root, PersonaUiTheme.P5R.Bg, 14f, 3f, PersonaUiTheme.LornGold.Accent, new Vector2(10f, -10f), Color.black);
+            storyCardBg = PersonaUiFactory.CreateSkewPanel("StoryCard", root, PersonaUiTheme.P5R.Bg, 14f, 1.6f, PersonaUiTheme.P5R.Border, new Vector2(10f, -10f), Color.black);
             RectTransform rt = storyCardBg.rectTransform;
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(980f, 560f);
 
-            storyKickerText = PersonaUiFactory.CreateText("Kicker", rt, "UNFINISHED PAGE", 15, PersonaUiTheme.LornGold.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
+            PersonaSkewGraphic storyRibbon = PersonaUiFactory.CreateSkewPanel("StoryRibbon", rt, PersonaUiTheme.P5R.Accent, 10f);
+            storyRibbon.raycastTarget = false;
+            storyRibbon.rectTransform.anchorMin = new Vector2(0f, 1f);
+            storyRibbon.rectTransform.anchorMax = new Vector2(1f, 1f);
+            storyRibbon.rectTransform.pivot = new Vector2(0.5f, 1f);
+            storyRibbon.rectTransform.anchoredPosition = new Vector2(0f, -2f);
+            storyRibbon.rectTransform.sizeDelta = new Vector2(-16f, 3.5f);
+
+            storyKickerText = PersonaUiFactory.CreateText("Kicker", rt, "UNFINISHED PAGE", 15, PersonaUiTheme.P5R.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
             storyKickerText.rectTransform.anchorMin = new Vector2(0f, 1f);
             storyKickerText.rectTransform.anchorMax = new Vector2(1f, 1f);
             storyKickerText.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -552,14 +588,14 @@ namespace AiRougue.Runtime.V4.UI.Persona
             storyTitleText.rectTransform.anchoredPosition = new Vector2(0f, -54f);
             storyTitleText.rectTransform.sizeDelta = new Vector2(-80f, 44f);
 
-            storyBodyText = PersonaUiFactory.CreateText("Body", rt, string.Empty, 19, new Color(0.95f, 0.94f, 0.90f, 1f), TextAnchor.UpperLeft);
+            storyBodyText = PersonaUiFactory.CreateText("Body", rt, string.Empty, 19, PersonaUiTheme.P5R.Text, TextAnchor.UpperLeft);
             PersonaUiFactory.Stretch(storyBodyText.rectTransform, 44f, 96f, 44f, 114f);
 
-            Button okBtn = PersonaUiFactory.CreateSkewButton("StoryOkBtn", rt, "继续", 20, PersonaUiTheme.P5R.Accent, Color.white, Color.white, () =>
+            Button okBtn = PersonaUiFactory.CreateSkewButton("StoryOkBtn", rt, "继续", 20, PersonaUiTheme.P5R.Accent, Color.white, PersonaUiTheme.P5R.AccentBright, () =>
             {
                 if (runManager.ActiveStoryScript != null) runManager.CloseStoryModal();
                 else runManager.ReturnToTitle();
-            }, 12f, 2.5f);
+            }, 12f, 1.8f, true);
             RectTransform bRt = okBtn.GetComponent<RectTransform>();
             bRt.anchorMin = new Vector2(1f, 0f);
             bRt.anchorMax = new Vector2(1f, 0f);
@@ -595,7 +631,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             cutInWatermark = PersonaUiFactory.CreateText("Watermark", cutInBandRt, "页", 136, new Color(1f, 1f, 1f, 0.08f), TextAnchor.MiddleRight, FontStyle.Bold, false);
             PersonaUiFactory.Stretch(cutInWatermark.rectTransform, 0f, -20f, 110f, -20f);
 
-            cutInStamp = PersonaUiFactory.CreateText("Stamp", cutInBandRt, "★", 72, PersonaUiTheme.LornGold.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
+            cutInStamp = PersonaUiFactory.CreateText("Stamp", cutInBandRt, "★", 72, PersonaUiTheme.P5R.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             cutInStamp.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             cutInStamp.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             cutInStamp.rectTransform.anchoredPosition = new Vector2(210f, 0f);

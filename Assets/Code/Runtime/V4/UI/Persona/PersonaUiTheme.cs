@@ -6,9 +6,9 @@ namespace AiRougue.Runtime.V4.UI.Persona
 {
     public enum PersonaThemeMode
     {
-        Auto = 0, // 白天 P3R 蔚蓝 / 夜晚&终局 P5R 炽红 / 洛恩试炼 晨金
-        P5R = 1,
-        P3R = 2
+        Auto = 0, // 默认：墨稿朱批（黑灰白 + 唯一朱绯红）
+        P5R = 1,  // 墨稿朱批（黑灰白 + 唯一朱绯红）
+        P3R = 2   // 极简纯墨（纯粹黑灰白无彩色）
     }
 
     public struct PersonaPalette
@@ -16,12 +16,16 @@ namespace AiRougue.Runtime.V4.UI.Persona
         public string Id;
         public Color Bg;
         public Color BgCard;
+        public Color BgElevated;
+        public Color BgDeep;
         public Color Accent;
         public Color AccentBright;
         public Color AccentSoft;
+        public Color Contrast;
         public Color Text;
         public Color TextMuted;
         public Color Border;
+        public Color BorderSubtle;
         public Color Shadow;
         public Color HpFill;
         public Color HpGhost;
@@ -36,68 +40,61 @@ namespace AiRougue.Runtime.V4.UI.Persona
     {
         private const string PrefKey = "AiRougue_PersonaThemeMode";
 
+        // 严格统一单色系：纯黑/炭灰/银白中性基底 + 唯一「朱绯红」撞色（零黄、零蓝、零青、零紫杂色）
+        // 1. 墨稿朱批（默认全游戏唯一主题）：92% 无彩色纯黑灰白 + 8% 朱绯红焦点
         public static readonly PersonaPalette P5R = new PersonaPalette
         {
-            Id = "p5r",
-            Bg = new Color(0.05f, 0.05f, 0.08f, 0.94f),
-            BgCard = new Color(0.09f, 0.09f, 0.13f, 0.96f),
-            Accent = new Color(0.90f, 0.11f, 0.17f, 1f),
-            AccentBright = new Color(1.00f, 0.25f, 0.30f, 1f),
-            AccentSoft = new Color(0.90f, 0.11f, 0.17f, 0.22f),
-            Text = new Color(0.98f, 0.97f, 0.95f, 1f),
-            TextMuted = new Color(0.76f, 0.75f, 0.78f, 1f),
-            Border = new Color(0.96f, 0.96f, 0.96f, 0.92f),
-            Shadow = new Color(0.00f, 0.00f, 0.00f, 0.88f),
-            HpFill = new Color(0.92f, 0.15f, 0.21f, 1f),
-            HpGhost = new Color(1.00f, 0.88f, 0.45f, 0.95f),
-            ShieldFill = new Color(0.32f, 0.85f, 1.00f, 0.92f),
-            StaminaFill = new Color(0.24f, 0.85f, 0.45f, 1f),
-            ManaFill = new Color(0.26f, 0.58f, 1.00f, 1f),
-            Gold = new Color(1.00f, 0.82f, 0.28f, 1f),
-            Danger = new Color(1.00f, 0.38f, 0.22f, 1f)
+            Id = "ink_crimson",
+            Bg = new Color(0.047f, 0.047f, 0.058f, 0.97f),        // #0C0C0F 纯粹哑光炭黑
+            BgCard = new Color(0.078f, 0.078f, 0.094f, 0.97f),    // #141418 哑光暗灰卡片
+            BgElevated = new Color(0.114f, 0.114f, 0.137f, 0.97f),// #1D1D23 悬浮层深灰
+            BgDeep = new Color(0.027f, 0.027f, 0.035f, 0.99f),    // #070709 极暗槽底
+            Accent = new Color(0.90f, 0.16f, 0.23f, 1f),          // #E5283B 唯一主撞色：朱绯红
+            AccentBright = new Color(1.00f, 0.28f, 0.34f, 1f),    // #FF4757 朱绯亮阶
+            AccentSoft = new Color(0.90f, 0.16f, 0.23f, 0.14f),   // 极轻朱红底晕
+            Contrast = new Color(0.95f, 0.95f, 0.97f, 1f),        // #F2F2F7 素白强对比（绝不引入黄/蓝）
+            Text = new Color(0.925f, 0.925f, 0.937f, 1f),         // #ECECEF 主字素白
+            TextMuted = new Color(0.510f, 0.510f, 0.556f, 1f),    // #82828E 次字沉灰
+            Border = new Color(0.180f, 0.180f, 0.216f, 0.96f),    // #2E2E37 静默暗灰细边
+            BorderSubtle = new Color(0.133f, 0.133f, 0.160f, 0.92f),
+            Shadow = new Color(0.00f, 0.00f, 0.00f, 0.92f),
+            HpFill = new Color(0.90f, 0.16f, 0.23f, 1f),          // 血条：唯一朱绯红
+            HpGhost = new Color(0.92f, 0.92f, 0.94f, 0.95f),      // 延迟残影：素银白
+            ShieldFill = new Color(0.94f, 0.94f, 0.96f, 0.95f),   // 护盾叠条：纯银白
+            StaminaFill = new Color(0.72f, 0.72f, 0.76f, 1f),     // 耐力条：浅银灰
+            ManaFill = new Color(0.42f, 0.42f, 0.47f, 1f),        // 法力条：中炭灰
+            Gold = new Color(0.925f, 0.925f, 0.937f, 1f),         // 统一素白（彻底移除黄色杂色）
+            Danger = new Color(1.00f, 0.25f, 0.31f, 1f)           // 警示：同色系亮朱红
         };
 
+        // 2. 极简纯墨（可选无彩色变体：纯粹黑灰白，仅在受击/极危瞬闪朱红）
         public static readonly PersonaPalette P3R = new PersonaPalette
         {
-            Id = "p3r",
-            Bg = new Color(0.03f, 0.08f, 0.16f, 0.93f),
-            BgCard = new Color(0.06f, 0.13f, 0.24f, 0.95f),
-            Accent = new Color(0.09f, 0.65f, 1.00f, 1f),
-            AccentBright = new Color(0.37f, 0.90f, 1.00f, 1f),
-            AccentSoft = new Color(0.09f, 0.65f, 1.00f, 0.22f),
-            Text = new Color(0.94f, 0.98f, 1.00f, 1f),
-            TextMuted = new Color(0.68f, 0.82f, 0.94f, 1f),
-            Border = new Color(0.45f, 0.88f, 1.00f, 0.90f),
-            Shadow = new Color(0.01f, 0.04f, 0.10f, 0.88f),
-            HpFill = new Color(0.14f, 0.72f, 1.00f, 1f),
-            HpGhost = new Color(0.98f, 0.98f, 1.00f, 0.95f),
-            ShieldFill = new Color(0.55f, 0.96f, 1.00f, 0.95f),
-            StaminaFill = new Color(0.22f, 0.92f, 0.68f, 1f),
-            ManaFill = new Color(0.48f, 0.62f, 1.00f, 1f),
-            Gold = new Color(1.00f, 0.85f, 0.36f, 1f),
-            Danger = new Color(1.00f, 0.36f, 0.32f, 1f)
+            Id = "ink_mono",
+            Bg = new Color(0.043f, 0.043f, 0.050f, 0.97f),
+            BgCard = new Color(0.074f, 0.074f, 0.086f, 0.97f),
+            BgElevated = new Color(0.114f, 0.114f, 0.130f, 0.97f),
+            BgDeep = new Color(0.024f, 0.024f, 0.030f, 0.99f),
+            Accent = new Color(0.94f, 0.94f, 0.96f, 1f),          // 纯白高对比
+            AccentBright = new Color(1.00f, 1.00f, 1.00f, 1f),
+            AccentSoft = new Color(1.00f, 1.00f, 1.00f, 0.10f),
+            Contrast = new Color(1.00f, 1.00f, 1.00f, 1f),
+            Text = new Color(0.925f, 0.925f, 0.937f, 1f),
+            TextMuted = new Color(0.50f, 0.50f, 0.54f, 1f),
+            Border = new Color(0.185f, 0.185f, 0.215f, 0.96f),
+            BorderSubtle = new Color(0.130f, 0.130f, 0.155f, 0.92f),
+            Shadow = new Color(0.00f, 0.00f, 0.00f, 0.94f),
+            HpFill = new Color(0.88f, 0.17f, 0.24f, 1f),          // 血条保持暗朱红辨识
+            HpGhost = new Color(0.92f, 0.92f, 0.94f, 0.92f),
+            ShieldFill = new Color(0.96f, 0.96f, 0.98f, 0.95f),
+            StaminaFill = new Color(0.70f, 0.70f, 0.74f, 1f),
+            ManaFill = new Color(0.40f, 0.40f, 0.45f, 1f),
+            Gold = new Color(0.925f, 0.925f, 0.937f, 1f),
+            Danger = new Color(0.94f, 0.20f, 0.26f, 1f)
         };
 
-        public static readonly PersonaPalette LornGold = new PersonaPalette
-        {
-            Id = "gold",
-            Bg = new Color(0.08f, 0.07f, 0.05f, 0.94f),
-            BgCard = new Color(0.13f, 0.11f, 0.08f, 0.96f),
-            Accent = new Color(0.95f, 0.72f, 0.22f, 1f),
-            AccentBright = new Color(1.00f, 0.92f, 0.62f, 1f),
-            AccentSoft = new Color(0.95f, 0.72f, 0.22f, 0.24f),
-            Text = new Color(1.00f, 0.98f, 0.92f, 1f),
-            TextMuted = new Color(0.84f, 0.78f, 0.64f, 1f),
-            Border = new Color(1.00f, 0.86f, 0.45f, 0.95f),
-            Shadow = new Color(0.02f, 0.01f, 0.00f, 0.90f),
-            HpFill = new Color(0.95f, 0.68f, 0.18f, 1f),
-            HpGhost = new Color(1.00f, 0.97f, 0.82f, 0.95f),
-            ShieldFill = new Color(0.45f, 0.92f, 1.00f, 0.92f),
-            StaminaFill = new Color(0.32f, 0.86f, 0.48f, 1f),
-            ManaFill = new Color(0.36f, 0.68f, 1.00f, 1f),
-            Gold = new Color(1.00f, 0.88f, 0.38f, 1f),
-            Danger = new Color(1.00f, 0.35f, 0.24f, 1f)
-        };
+        // 3. 兼容旧引用：与墨稿朱批完全统一，绝不在终页试炼混入黄色
+        public static readonly PersonaPalette LornGold = P5R;
 
         public static PersonaThemeMode LoadSavedMode()
         {
@@ -114,20 +111,13 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         public static PersonaPalette Resolve(PersonaThemeMode mode, bool isNightOrFinal, bool isLornTrial)
         {
-            if (isLornTrial) return LornGold;
-            if (mode == PersonaThemeMode.P5R) return P5R;
-            if (mode == PersonaThemeMode.P3R) return P3R;
-            return isNightOrFinal ? P5R : P3R;
+            // 始终保持全界面严格单色系统一（默认墨黑+朱绯红，不随昼夜/试炼乱变蓝黄）
+            return mode == PersonaThemeMode.P3R ? P3R : P5R;
         }
 
         public static string GetModeLabel(PersonaThemeMode mode)
         {
-            switch (mode)
-            {
-                case PersonaThemeMode.P5R: return "P5R 炽红";
-                case PersonaThemeMode.P3R: return "P3R 蔚蓝";
-                default: return "双魂自动";
-            }
+            return mode == PersonaThemeMode.P3R ? "极简纯墨" : "墨黑朱批";
         }
     }
 
@@ -239,18 +229,22 @@ namespace AiRougue.Runtime.V4.UI.Persona
             Color borderColor,
             Action onClick,
             float skewX = 10f,
-            float border = 2f)
+            float border = 1.5f,
+            bool breathingCta = false)
         {
-            PersonaSkewGraphic panel = CreateSkewPanel(name, parent, bg, skewX, border, borderColor, new Vector2(4f, -4f), new Color(0f, 0f, 0f, 0.85f));
+            PersonaSkewGraphic panel = CreateSkewPanel(name, parent, bg, skewX, border, borderColor, new Vector2(4f, -4f), new Color(0f, 0f, 0f, 0.88f));
             Button btn = panel.gameObject.AddComponent<Button>();
             btn.targetGraphic = panel;
             ColorBlock cb = btn.colors;
             cb.normalColor = Color.white;
-            cb.highlightedColor = new Color(1.18f, 1.18f, 1.18f, 1f);
-            cb.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1f);
-            cb.disabledColor = new Color(0.55f, 0.55f, 0.58f, 0.70f);
+            cb.highlightedColor = new Color(1.24f, 1.24f, 1.28f, 1f);
+            cb.pressedColor = new Color(0.84f, 0.84f, 0.88f, 1f);
+            cb.disabledColor = new Color(0.42f, 0.44f, 0.48f, 0.55f);
             cb.fadeDuration = 0.08f;
             btn.colors = cb;
+
+            UiMotionInteractable fx = panel.gameObject.AddComponent<UiMotionInteractable>();
+            fx.Configure(breathingCta ? 1.045f : 1.032f, 0.96f, breathingCta);
 
             Text txt = CreateText("Label", panel.transform, label, fontSize, textColor, TextAnchor.MiddleCenter, FontStyle.Bold, true);
             Stretch(txt.rectTransform, 10f, 4f, 10f, 4f);

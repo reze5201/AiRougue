@@ -30,6 +30,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             themeMode = PersonaUiTheme.LoadSavedMode();
 
             EnsureEventSystem();
+            UiTweenRunner.Ensure();
             RectTransform canvasRoot = CreateRootCanvas();
 
             // 渲染层级从下到上：HUD -> Modals -> Title/Story/CutIn/SlashTransition
@@ -89,7 +90,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void CycleThemeMode()
         {
-            PersonaThemeMode next = (PersonaThemeMode)(((int)themeMode + 1) % 3);
+            PersonaThemeMode next = themeMode == PersonaThemeMode.P3R ? PersonaThemeMode.P5R : PersonaThemeMode.P3R;
             SetThemeMode(next);
         }
 

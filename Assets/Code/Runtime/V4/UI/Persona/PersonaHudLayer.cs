@@ -148,13 +148,24 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         public void SetVisible(bool visible)
         {
-            if (rootGo.activeSelf != visible) rootGo.SetActive(visible);
+            if (rootGo.activeSelf != visible)
+            {
+                rootGo.SetActive(visible);
+                if (visible)
+                {
+                    // 入场流畅错峰动效（类 DOTween OutExpo / OutBack）
+                    UiTween.DOFade(rootGo, 0f, 1f, 0.22f, UiEase.OutCubic);
+                    UiTween.DOAnchorPosFrom(heroCardRt, heroBasePos + new Vector2(-42f, 0f), heroBasePos, 0.28f, UiEase.OutExpo);
+                    if (phaseBg != null) UiTween.DOAnchorPosFrom(phaseBg.rectTransform, new Vector2(0f, 44f), new Vector2(0f, -14f), 0.28f, UiEase.OutExpo);
+                }
+            }
         }
 
         public void TriggerPlayerHurt()
         {
             hurtFlashTimer = 0.42f;
             heroShakeTimer = 0.28f;
+            UiTween.DOShake(heroCardRt, heroBasePos, 11f, 0.26f);
         }
 
         public void ShowNavi(string line)
@@ -176,6 +187,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
             comboNumText.text = combo.ToString();
             comboTagText.text = currentComboTag;
+            UiTween.DOPunchScale(comboRt, isCrit ? 0.24f : 0.14f, 0.22f);
         }
 
         public void Tick(float udt, PersonaPalette pal, PersonaThemeMode themeMode)
@@ -190,7 +202,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             if (lastThemeMode != themeMode)
             {
                 lastThemeMode = themeMode;
-                themeBtnLabel.text = "主题:" + PersonaUiTheme.GetModeLabel(themeMode);
+                themeBtnLabel.text = "风格:" + PersonaUiTheme.GetModeLabel(themeMode);
             }
 
             V4OpenWorldSession session = runManager.Session;
@@ -247,7 +259,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void BuildHeroCard(Transform parent)
         {
-            heroCardBg = PersonaUiFactory.CreateSkewPanel("HeroStatusCard", parent, PersonaUiTheme.P3R.Bg, 14f, 2f, PersonaUiTheme.P3R.Border, new Vector2(6f, -6f), PersonaUiTheme.P3R.Shadow);
+            heroCardBg = PersonaUiFactory.CreateSkewPanel("HeroStatusCard", parent, PersonaUiTheme.P5R.Bg, 14f, 1.5f, PersonaUiTheme.P5R.Border, new Vector2(6f, -6f), PersonaUiTheme.P5R.Shadow);
             heroCardRt = heroCardBg.rectTransform;
             heroCardRt.anchorMin = new Vector2(0f, 1f);
             heroCardRt.anchorMax = new Vector2(0f, 1f);
@@ -256,55 +268,55 @@ namespace AiRougue.Runtime.V4.UI.Persona
             heroCardRt.anchoredPosition = heroBasePos;
             heroCardRt.sizeDelta = new Vector2(448f, 178f);
 
-            heroAccentBar = PersonaUiFactory.CreateSkewPanel("AccentRibbon", heroCardRt, PersonaUiTheme.P3R.Accent, 10f);
+            heroAccentBar = PersonaUiFactory.CreateSkewPanel("AccentRibbon", heroCardRt, PersonaUiTheme.P5R.Accent, 10f);
             heroAccentBar.rectTransform.anchorMin = new Vector2(0f, 1f);
             heroAccentBar.rectTransform.anchorMax = new Vector2(1f, 1f);
             heroAccentBar.rectTransform.pivot = new Vector2(0.5f, 1f);
             heroAccentBar.rectTransform.anchoredPosition = new Vector2(0f, -2f);
-            heroAccentBar.rectTransform.sizeDelta = new Vector2(-12f, 6f);
+            heroAccentBar.rectTransform.sizeDelta = new Vector2(-12f, 3f);
 
-            heroDraftBadge = PersonaUiFactory.CreateText("DraftSeal", heroCardRt, "初稿", 14, PersonaUiTheme.P3R.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            heroDraftBadge = PersonaUiFactory.CreateText("DraftSeal", heroCardRt, "初稿", 14, PersonaUiTheme.P5R.TextMuted, TextAnchor.MiddleRight, FontStyle.Bold);
             heroDraftBadge.rectTransform.anchorMin = new Vector2(0.65f, 1f);
             heroDraftBadge.rectTransform.anchorMax = new Vector2(1f, 1f);
             heroDraftBadge.rectTransform.pivot = new Vector2(1f, 1f);
             heroDraftBadge.rectTransform.anchoredPosition = new Vector2(-14f, -12f);
             heroDraftBadge.rectTransform.sizeDelta = new Vector2(0f, 24f);
 
-            heroHeaderText = PersonaUiFactory.CreateText("HeroHeader", heroCardRt, "Lv.1 余白", 20, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            heroHeaderText = PersonaUiFactory.CreateText("HeroHeader", heroCardRt, "Lv.1 余白", 20, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             heroHeaderText.rectTransform.anchorMin = new Vector2(0f, 1f);
             heroHeaderText.rectTransform.anchorMax = new Vector2(0.75f, 1f);
             heroHeaderText.rectTransform.pivot = new Vector2(0f, 1f);
             heroHeaderText.rectTransform.anchoredPosition = new Vector2(18f, -10f);
             heroHeaderText.rectTransform.sizeDelta = new Vector2(0f, 28f);
 
-            heroSubText = PersonaUiFactory.CreateText("HeroSub", heroCardRt, "墨金 0 | 背包 0/12 | 回页签 就绪", 14, PersonaUiTheme.P3R.TextMuted);
+            heroSubText = PersonaUiFactory.CreateText("HeroSub", heroCardRt, "墨金 0 | 背包 0/12 | 回页签 就绪", 14, PersonaUiTheme.P5R.TextMuted);
             heroSubText.rectTransform.anchorMin = new Vector2(0f, 1f);
             heroSubText.rectTransform.anchorMax = new Vector2(1f, 1f);
             heroSubText.rectTransform.pivot = new Vector2(0f, 1f);
             heroSubText.rectTransform.anchoredPosition = new Vector2(18f, -38f);
             heroSubText.rectTransform.sizeDelta = new Vector2(-30f, 22f);
 
-            // HP Bar (Bg + Trailing Ghost + Real Fill + Shield Overlay + Label)
-            RectTransform hpTrack = PersonaUiFactory.CreateSkewPanel("HpTrack", heroCardRt, new Color(0.05f, 0.06f, 0.10f, 0.96f), 10f, 1.5f, new Color(1f, 1f, 1f, 0.35f)).rectTransform;
+            // HP Bar (极暗黑槽底 + 素白残影 + 唯一朱绯红血条 + 素白护盾叠条)
+            RectTransform hpTrack = PersonaUiFactory.CreateSkewPanel("HpTrack", heroCardRt, PersonaUiTheme.P5R.BgDeep, 10f, 1.2f, PersonaUiTheme.P5R.Border).rectTransform;
             hpTrack.anchorMin = new Vector2(0f, 1f);
             hpTrack.anchorMax = new Vector2(1f, 1f);
             hpTrack.pivot = new Vector2(0f, 1f);
             hpTrack.anchoredPosition = new Vector2(18f, -64f);
             hpTrack.sizeDelta = new Vector2(-36f, 26f);
 
-            hpGhostBar = PersonaUiFactory.CreateSkewPanel("HpGhost", hpTrack, PersonaUiTheme.P3R.HpGhost, 10f);
+            hpGhostBar = PersonaUiFactory.CreateSkewPanel("HpGhost", hpTrack, PersonaUiTheme.P5R.HpGhost, 10f);
             hpGhostBar.rectTransform.anchorMin = Vector2.zero;
             hpGhostBar.rectTransform.anchorMax = new Vector2(1f, 1f);
             hpGhostBar.rectTransform.offsetMin = new Vector2(2f, 2f);
             hpGhostBar.rectTransform.offsetMax = new Vector2(-2f, -2f);
 
-            hpFillBar = PersonaUiFactory.CreateSkewPanel("HpFill", hpTrack, PersonaUiTheme.P3R.HpFill, 10f);
+            hpFillBar = PersonaUiFactory.CreateSkewPanel("HpFill", hpTrack, PersonaUiTheme.P5R.HpFill, 10f);
             hpFillBar.rectTransform.anchorMin = Vector2.zero;
             hpFillBar.rectTransform.anchorMax = new Vector2(1f, 1f);
             hpFillBar.rectTransform.offsetMin = new Vector2(2f, 2f);
             hpFillBar.rectTransform.offsetMax = new Vector2(-2f, -2f);
 
-            shieldFillBar = PersonaUiFactory.CreateSkewPanel("ShieldFill", hpTrack, PersonaUiTheme.P3R.ShieldFill, 8f);
+            shieldFillBar = PersonaUiFactory.CreateSkewPanel("ShieldFill", hpTrack, PersonaUiTheme.P5R.ShieldFill, 8f);
             shieldFillBar.rectTransform.anchorMin = new Vector2(0f, 0f);
             shieldFillBar.rectTransform.anchorMax = new Vector2(0f, 0.36f);
             shieldFillBar.rectTransform.offsetMin = new Vector2(2f, 1f);
@@ -313,26 +325,26 @@ namespace AiRougue.Runtime.V4.UI.Persona
             heroHpText = PersonaUiFactory.CreateText("HpText", hpTrack, "HP 100 / 100", 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
             PersonaUiFactory.Stretch(heroHpText.rectTransform, 10f, 0f, 8f, 0f);
 
-            // Stamina + Mana split bars
-            RectTransform staTrack = PersonaUiFactory.CreateSkewPanel("StaTrack", heroCardRt, new Color(0.05f, 0.06f, 0.10f, 0.96f), 8f).rectTransform;
+            // 耐力与法力统一无彩色灰阶（浅银灰 / 沉炭灰），绝不抢红血条视觉焦点
+            RectTransform staTrack = PersonaUiFactory.CreateSkewPanel("StaTrack", heroCardRt, PersonaUiTheme.P5R.BgDeep, 8f, 1f, PersonaUiTheme.P5R.BorderSubtle).rectTransform;
             staTrack.anchorMin = new Vector2(0f, 1f);
             staTrack.anchorMax = new Vector2(0.49f, 1f);
             staTrack.pivot = new Vector2(0f, 1f);
             staTrack.anchoredPosition = new Vector2(18f, -96f);
             staTrack.sizeDelta = new Vector2(-22f, 14f);
-            staminaFillBar = PersonaUiFactory.CreateSkewPanel("StaFill", staTrack, PersonaUiTheme.P3R.StaminaFill, 8f);
+            staminaFillBar = PersonaUiFactory.CreateSkewPanel("StaFill", staTrack, PersonaUiTheme.P5R.StaminaFill, 8f);
             PersonaUiFactory.Stretch(staminaFillBar.rectTransform, 2f, 2f, 2f, 2f);
 
-            RectTransform mpTrack = PersonaUiFactory.CreateSkewPanel("MpTrack", heroCardRt, new Color(0.05f, 0.06f, 0.10f, 0.96f), 8f).rectTransform;
+            RectTransform mpTrack = PersonaUiFactory.CreateSkewPanel("MpTrack", heroCardRt, PersonaUiTheme.P5R.BgDeep, 8f, 1f, PersonaUiTheme.P5R.BorderSubtle).rectTransform;
             mpTrack.anchorMin = new Vector2(0.51f, 1f);
             mpTrack.anchorMax = new Vector2(1f, 1f);
             mpTrack.pivot = new Vector2(0f, 1f);
             mpTrack.anchoredPosition = new Vector2(4f, -96f);
             mpTrack.sizeDelta = new Vector2(-22f, 14f);
-            manaFillBar = PersonaUiFactory.CreateSkewPanel("MpFill", mpTrack, PersonaUiTheme.P3R.ManaFill, 8f);
+            manaFillBar = PersonaUiFactory.CreateSkewPanel("MpFill", mpTrack, PersonaUiTheme.P5R.ManaFill, 8f);
             PersonaUiFactory.Stretch(manaFillBar.rectTransform, 2f, 2f, 2f, 2f);
 
-            heroRelicTitleText = PersonaUiFactory.CreateText("RelicTitle", heroCardRt, "秘宝: 暂无  |  流派称号: 探索中", 13, PersonaUiTheme.P3R.Gold, TextAnchor.UpperLeft, FontStyle.Bold);
+            heroRelicTitleText = PersonaUiFactory.CreateText("RelicTitle", heroCardRt, "秘宝: 暂无  |  流派称号: 探索中", 13, PersonaUiTheme.P5R.TextMuted, TextAnchor.UpperLeft, FontStyle.Bold);
             heroRelicTitleText.rectTransform.anchorMin = new Vector2(0f, 0f);
             heroRelicTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
             heroRelicTitleText.rectTransform.offsetMin = new Vector2(18f, 8f);
@@ -341,7 +353,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void BuildNaviBox(Transform parent)
         {
-            naviBg = PersonaUiFactory.CreateSkewPanel("AjuNaviBox", parent, PersonaUiTheme.P3R.BgCard, 12f, 2f, PersonaUiTheme.P3R.Accent, new Vector2(5f, -5f), PersonaUiTheme.P3R.Shadow);
+            naviBg = PersonaUiFactory.CreateSkewPanel("AjuNaviBox", parent, PersonaUiTheme.P5R.Bg, 12f, 1.5f, PersonaUiTheme.P5R.Border, new Vector2(5f, -5f), PersonaUiTheme.P5R.Shadow);
             naviRt = naviBg.rectTransform;
             naviRt.anchorMin = new Vector2(0f, 1f);
             naviRt.anchorMax = new Vector2(0f, 1f);
@@ -349,7 +361,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             naviRt.anchoredPosition = new Vector2(-500f, -206f);
             naviRt.sizeDelta = new Vector2(436f, 74f);
 
-            naviAccent = PersonaUiFactory.CreateSkewPanel("NaviTab", naviRt, PersonaUiTheme.P3R.Accent, 8f);
+            naviAccent = PersonaUiFactory.CreateSkewPanel("NaviTab", naviRt, PersonaUiTheme.P5R.Accent, 8f);
             naviAccent.rectTransform.anchorMin = new Vector2(0f, 1f);
             naviAccent.rectTransform.anchorMax = new Vector2(0f, 1f);
             naviAccent.rectTransform.pivot = new Vector2(0f, 1f);
@@ -359,14 +371,14 @@ namespace AiRougue.Runtime.V4.UI.Persona
             naviTagText = PersonaUiFactory.CreateText("NaviTag", naviAccent.transform, "阿句 // NAVI", 12, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             PersonaUiFactory.Stretch(naviTagText.rectTransform, 4f, 0f, 4f, 0f);
 
-            naviBodyText = PersonaUiFactory.CreateText("NaviBody", naviRt, string.Empty, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Normal);
+            naviBodyText = PersonaUiFactory.CreateText("NaviBody", naviRt, string.Empty, 14, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Normal);
             PersonaUiFactory.Stretch(naviBodyText.rectTransform, 18f, 6f, 14f, 16f);
             naviRt.gameObject.SetActive(false);
         }
 
         private void BuildTopPhaseDial(Transform parent)
         {
-            phaseBg = PersonaUiFactory.CreateSkewPanel("PhaseDial", parent, PersonaUiTheme.P3R.Bg, 14f, 2f, PersonaUiTheme.P3R.Border, new Vector2(6f, -6f), PersonaUiTheme.P3R.Shadow);
+            phaseBg = PersonaUiFactory.CreateSkewPanel("PhaseDial", parent, PersonaUiTheme.P5R.Bg, 14f, 1.5f, PersonaUiTheme.P5R.Border, new Vector2(6f, -6f), PersonaUiTheme.P5R.Shadow);
             RectTransform rt = phaseBg.rectTransform;
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
@@ -374,21 +386,21 @@ namespace AiRougue.Runtime.V4.UI.Persona
             rt.anchoredPosition = new Vector2(0f, -14f);
             rt.sizeDelta = new Vector2(640f, 92f);
 
-            phaseStrip = PersonaUiFactory.CreateSkewPanel("PhaseStrip", rt, PersonaUiTheme.P3R.Accent, 10f);
+            phaseStrip = PersonaUiFactory.CreateSkewPanel("PhaseStrip", rt, PersonaUiTheme.P5R.Accent, 10f);
             phaseStrip.rectTransform.anchorMin = new Vector2(0f, 1f);
             phaseStrip.rectTransform.anchorMax = new Vector2(1f, 1f);
             phaseStrip.rectTransform.pivot = new Vector2(0.5f, 1f);
             phaseStrip.rectTransform.anchoredPosition = new Vector2(0f, -2f);
-            phaseStrip.rectTransform.sizeDelta = new Vector2(-14f, 5f);
+            phaseStrip.rectTransform.sizeDelta = new Vector2(-14f, 3f);
 
-            phaseTitleText = PersonaUiFactory.CreateText("PhaseTitle", rt, "Day 1/2 · 白天探索   03:00", 20, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            phaseTitleText = PersonaUiFactory.CreateText("PhaseTitle", rt, "Day 1/2 · 白天探索   03:00", 20, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
             phaseTitleText.rectTransform.anchorMin = new Vector2(0f, 1f);
             phaseTitleText.rectTransform.anchorMax = new Vector2(0.74f, 1f);
             phaseTitleText.rectTransform.pivot = new Vector2(0f, 1f);
             phaseTitleText.rectTransform.anchoredPosition = new Vector2(20f, -12f);
             phaseTitleText.rectTransform.sizeDelta = new Vector2(0f, 30f);
 
-            earlyNightBtn = PersonaUiFactory.CreateSkewButton("EarlyNightBtn", rt, "提前入夜", 13, PersonaUiTheme.P5R.Accent, Color.white, Color.white, () => runManager.SummonNightEarly(), 8f, 1.5f);
+            earlyNightBtn = PersonaUiFactory.CreateSkewButton("EarlyNightBtn", rt, "提前入夜", 13, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Accent, PersonaUiTheme.P5R.Accent, () => runManager.SummonNightEarly(), 8f, 1.4f);
             RectTransform eRt = earlyNightBtn.GetComponent<RectTransform>();
             eRt.anchorMin = new Vector2(1f, 1f);
             eRt.anchorMax = new Vector2(1f, 1f);
@@ -396,14 +408,14 @@ namespace AiRougue.Runtime.V4.UI.Persona
             eRt.anchoredPosition = new Vector2(-18f, -12f);
             eRt.sizeDelta = new Vector2(114f, 28f);
 
-            phaseSubText = PersonaUiFactory.CreateText("PhaseSub", rt, "生态区 | 安全区", 14, PersonaUiTheme.P3R.TextMuted, TextAnchor.MiddleLeft);
+            phaseSubText = PersonaUiFactory.CreateText("PhaseSub", rt, "生态区 | 安全区", 14, PersonaUiTheme.P5R.TextMuted, TextAnchor.MiddleLeft);
             phaseSubText.rectTransform.anchorMin = new Vector2(0f, 1f);
             phaseSubText.rectTransform.anchorMax = new Vector2(1f, 1f);
             phaseSubText.rectTransform.pivot = new Vector2(0f, 1f);
             phaseSubText.rectTransform.anchoredPosition = new Vector2(20f, -44f);
             phaseSubText.rectTransform.sizeDelta = new Vector2(-34f, 22f);
 
-            phaseWarnText = PersonaUiFactory.CreateText("PhaseWarn", rt, string.Empty, 13, PersonaUiTheme.P5R.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+            phaseWarnText = PersonaUiFactory.CreateText("PhaseWarn", rt, string.Empty, 13, PersonaUiTheme.P5R.TextMuted, TextAnchor.MiddleLeft, FontStyle.Bold);
             phaseWarnText.rectTransform.anchorMin = new Vector2(0f, 0f);
             phaseWarnText.rectTransform.anchorMax = new Vector2(1f, 0f);
             phaseWarnText.rectTransform.pivot = new Vector2(0.5f, 0f);
@@ -429,14 +441,14 @@ namespace AiRougue.Runtime.V4.UI.Persona
             bossTitleText.rectTransform.anchoredPosition = new Vector2(18f, -8f);
             bossTitleText.rectTransform.sizeDelta = new Vector2(0f, 26f);
 
-            bossHpText = PersonaUiFactory.CreateText("BossHp", rt, "0 / 0", 14, PersonaUiTheme.P5R.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            bossHpText = PersonaUiFactory.CreateText("BossHp", rt, "0 / 0", 14, PersonaUiTheme.P5R.Text, TextAnchor.MiddleRight, FontStyle.Bold);
             bossHpText.rectTransform.anchorMin = new Vector2(0.68f, 1f);
             bossHpText.rectTransform.anchorMax = new Vector2(1f, 1f);
             bossHpText.rectTransform.pivot = new Vector2(1f, 1f);
             bossHpText.rectTransform.anchoredPosition = new Vector2(-18f, -10f);
             bossHpText.rectTransform.sizeDelta = new Vector2(0f, 24f);
 
-            RectTransform track = PersonaUiFactory.CreateSkewPanel("BossTrack", rt, new Color(0.14f, 0.04f, 0.06f, 0.96f), 10f).rectTransform;
+            RectTransform track = PersonaUiFactory.CreateSkewPanel("BossTrack", rt, PersonaUiTheme.P5R.BgDeep, 10f, 1.2f, PersonaUiTheme.P5R.Border).rectTransform;
             track.anchorMin = new Vector2(0f, 1f);
             track.anchorMax = new Vector2(1f, 1f);
             track.pivot = new Vector2(0.5f, 1f);
@@ -449,14 +461,14 @@ namespace AiRougue.Runtime.V4.UI.Persona
             bossFillBar = PersonaUiFactory.CreateSkewPanel("BossFill", track, PersonaUiTheme.P5R.Accent, 10f);
             PersonaUiFactory.Stretch(bossFillBar.rectTransform, 2f, 2f, 2f, 2f);
 
-            bossLornStatusText = PersonaUiFactory.CreateText("LornStatus", rt, string.Empty, 13, PersonaUiTheme.LornGold.AccentBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            bossLornStatusText = PersonaUiFactory.CreateText("LornStatus", rt, string.Empty, 13, PersonaUiTheme.P5R.TextMuted, TextAnchor.MiddleLeft, FontStyle.Bold);
             bossLornStatusText.rectTransform.anchorMin = new Vector2(0f, 0f);
             bossLornStatusText.rectTransform.anchorMax = new Vector2(0.75f, 0f);
             bossLornStatusText.rectTransform.pivot = new Vector2(0f, 0f);
             bossLornStatusText.rectTransform.anchoredPosition = new Vector2(18f, 4f);
             bossLornStatusText.rectTransform.sizeDelta = new Vector2(0f, 22f);
 
-            lornYieldBtn = PersonaUiFactory.CreateSkewButton("LornYieldBtn", rt, "承教收笔 (输亦通关)", 12, PersonaUiTheme.LornGold.Accent, Color.black, Color.white, () => runManager.YieldLornTrial(), 8f, 1.5f);
+            lornYieldBtn = PersonaUiFactory.CreateSkewButton("LornYieldBtn", rt, "承教收笔 (输亦通关)", 12, PersonaUiTheme.P5R.BgCard, PersonaUiTheme.P5R.Text, PersonaUiTheme.P5R.Border, () => runManager.YieldLornTrial(), 8f, 1.2f);
             RectTransform yRt = lornYieldBtn.GetComponent<RectTransform>();
             yRt.anchorMin = new Vector2(1f, 0f);
             yRt.anchorMax = new Vector2(1f, 0f);
@@ -480,10 +492,10 @@ namespace AiRougue.Runtime.V4.UI.Persona
             CreateCmdBtn(cluster, "工坊[Tab]", 0, bw, gap, () => runManager.ToggleWorkshop());
             CreateCmdBtn(cluster, "图志[M]", 1, bw, gap, () => runManager.ToggleWorldMap());
             CreateCmdBtn(cluster, "校勘[J]", 2, bw, gap, () => runManager.ToggleCodex());
-            themeBtn = CreateCmdBtn(cluster, "主题:双魂", 3, bw, gap, () => { if (onCycleTheme != null) onCycleTheme(); });
+            themeBtn = CreateCmdBtn(cluster, "风格:朱批", 3, bw, gap, () => { if (onCycleTheme != null) onCycleTheme(); });
             themeBtnLabel = themeBtn.GetComponentInChildren<Text>();
 
-            traceBg = PersonaUiFactory.CreateSkewPanel("TraceTicker", cluster, PersonaUiTheme.P3R.Bg, 10f, 1.5f, new Color(1f, 1f, 1f, 0.35f), new Vector2(4f, -4f), PersonaUiTheme.P3R.Shadow);
+            traceBg = PersonaUiFactory.CreateSkewPanel("TraceTicker", cluster, PersonaUiTheme.P5R.Bg, 10f, 1.2f, PersonaUiTheme.P5R.BorderSubtle, new Vector2(4f, -4f), PersonaUiTheme.P5R.Shadow);
             RectTransform tRt = traceBg.rectTransform;
             tRt.anchorMin = new Vector2(0f, 1f);
             tRt.anchorMax = new Vector2(1f, 1f);
@@ -491,13 +503,18 @@ namespace AiRougue.Runtime.V4.UI.Persona
             tRt.anchoredPosition = new Vector2(0f, -46f);
             tRt.sizeDelta = new Vector2(0f, 152f);
 
-            traceText = PersonaUiFactory.CreateText("TraceLog", tRt, "战斗溯源 & 安全阀就绪", 13, PersonaUiTheme.P3R.TextMuted, TextAnchor.UpperLeft);
+            traceText = PersonaUiFactory.CreateText("TraceLog", tRt, "战斗溯源 & 安全阀就绪", 13, PersonaUiTheme.P5R.TextMuted, TextAnchor.UpperLeft);
             PersonaUiFactory.Stretch(traceText.rectTransform, 14f, 8f, 12f, 8f);
         }
 
         private static Button CreateCmdBtn(Transform parent, string label, int index, float w, float gap, Action onClick)
         {
-            Button btn = PersonaUiFactory.CreateSkewButton("Cmd_" + index, parent, label, 13, new Color(0.08f, 0.11f, 0.18f, 0.94f), Color.white, new Color(0.95f, 0.95f, 0.98f, 0.85f), onClick, 8f, 1.5f);
+            // 纯粹无彩色暗黑指令键，绝不加任何花哨彩边
+            Button btn = PersonaUiFactory.CreateSkewButton("Cmd_" + index, parent, label, 13,
+                PersonaUiTheme.P5R.BgCard,
+                PersonaUiTheme.P5R.Text,
+                PersonaUiTheme.P5R.Border,
+                onClick, 8f, 1.2f);
             RectTransform rt = btn.GetComponent<RectTransform>();
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
@@ -509,7 +526,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void BuildComboCounter(Transform parent)
         {
-            comboBg = PersonaUiFactory.CreateSkewPanel("ComboCounter", parent, new Color(0.06f, 0.06f, 0.10f, 0.92f), 14f, 2.5f, PersonaUiTheme.P5R.Accent, new Vector2(6f, -6f), PersonaUiTheme.P5R.Shadow);
+            comboBg = PersonaUiFactory.CreateSkewPanel("ComboCounter", parent, PersonaUiTheme.P5R.BgDeep, 14f, 1.8f, PersonaUiTheme.P5R.Accent, new Vector2(6f, -6f), PersonaUiTheme.P5R.Shadow);
             comboRt = comboBg.rectTransform;
             comboRt.anchorMin = new Vector2(1f, 0.5f);
             comboRt.anchorMax = new Vector2(1f, 0.5f);
@@ -517,13 +534,13 @@ namespace AiRougue.Runtime.V4.UI.Persona
             comboRt.anchoredPosition = new Vector2(-28f, 30f);
             comboRt.sizeDelta = new Vector2(188f, 92f);
 
-            comboNumText = PersonaUiFactory.CreateText("ComboNum", comboRt, "0", 42, PersonaUiTheme.P5R.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            comboNumText = PersonaUiFactory.CreateText("ComboNum", comboRt, "0", 42, PersonaUiTheme.P5R.Text, TextAnchor.MiddleRight, FontStyle.Bold);
             comboNumText.rectTransform.anchorMin = new Vector2(0f, 0.25f);
             comboNumText.rectTransform.anchorMax = new Vector2(1f, 1f);
             comboNumText.rectTransform.offsetMin = new Vector2(10f, 0f);
             comboNumText.rectTransform.offsetMax = new Vector2(-18f, -4f);
 
-            comboTagText = PersonaUiFactory.CreateText("ComboTag", comboRt, "HITS!", 15, PersonaUiTheme.P5R.AccentBright, TextAnchor.MiddleRight, FontStyle.Bold);
+            comboTagText = PersonaUiFactory.CreateText("ComboTag", comboRt, "HITS!", 15, PersonaUiTheme.P5R.Accent, TextAnchor.MiddleRight, FontStyle.Bold);
             comboTagText.rectTransform.anchorMin = new Vector2(0f, 0.10f);
             comboTagText.rectTransform.anchorMax = new Vector2(1f, 0.36f);
             comboTagText.rectTransform.offsetMin = new Vector2(10f, 0f);
@@ -540,8 +557,8 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void BuildBottomDock(Transform parent)
         {
-            // 交互提示
-            interactBg = PersonaUiFactory.CreateSkewPanel("InteractPrompt", parent, PersonaUiTheme.P3R.BgCard, 12f, 2f, PersonaUiTheme.P3R.Gold, new Vector2(4f, -4f), PersonaUiTheme.P3R.Shadow);
+            // 交互提示（极暗炭黑 + 素白细边，简洁醒目）
+            interactBg = PersonaUiFactory.CreateSkewPanel("InteractPrompt", parent, PersonaUiTheme.P5R.BgCard, 12f, 1.5f, PersonaUiTheme.P5R.Accent, new Vector2(4f, -4f), PersonaUiTheme.P5R.Shadow);
             interactGo = interactBg.gameObject;
             RectTransform iRt = interactBg.rectTransform;
             iRt.anchorMin = new Vector2(0.5f, 0f);
@@ -549,12 +566,12 @@ namespace AiRougue.Runtime.V4.UI.Persona
             iRt.pivot = new Vector2(0.5f, 0f);
             iRt.anchoredPosition = new Vector2(0f, 118f);
             iRt.sizeDelta = new Vector2(540f, 40f);
-            interactText = PersonaUiFactory.CreateText("InteractTxt", iRt, string.Empty, 16, PersonaUiTheme.P3R.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            interactText = PersonaUiFactory.CreateText("InteractTxt", iRt, string.Empty, 16, PersonaUiTheme.P5R.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             PersonaUiFactory.Stretch(interactText.rectTransform, 14f, 2f, 14f, 2f);
             interactGo.SetActive(false);
 
             // Toast
-            toastBg = PersonaUiFactory.CreateSkewPanel("ToastBanner", parent, new Color(0.05f, 0.05f, 0.09f, 0.94f), 12f, 2f, PersonaUiTheme.P3R.AccentBright, new Vector2(5f, -5f), PersonaUiTheme.P3R.Shadow);
+            toastBg = PersonaUiFactory.CreateSkewPanel("ToastBanner", parent, PersonaUiTheme.P5R.BgDeep, 12f, 1.4f, PersonaUiTheme.P5R.Border, new Vector2(5f, -5f), PersonaUiTheme.P5R.Shadow);
             toastGo = toastBg.gameObject;
             RectTransform tRt = toastBg.rectTransform;
             tRt.anchorMin = new Vector2(0.5f, 1f);
@@ -562,11 +579,11 @@ namespace AiRougue.Runtime.V4.UI.Persona
             tRt.pivot = new Vector2(0.5f, 1f);
             tRt.anchoredPosition = new Vector2(0f, -206f);
             tRt.sizeDelta = new Vector2(720f, 42f);
-            toastText = PersonaUiFactory.CreateText("ToastTxt", tRt, string.Empty, 16, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            toastText = PersonaUiFactory.CreateText("ToastTxt", tRt, string.Empty, 16, PersonaUiTheme.P5R.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             PersonaUiFactory.Stretch(toastText.rectTransform, 16f, 4f, 16f, 4f);
             toastGo.SetActive(false);
 
-            // 底部 4 张载体卡
+            // 底部 4 张载体卡（全炭黑统一，仅第1张锁定主武器带一抹朱绯细线）
             RectTransform dock = PersonaUiFactory.CreateRect("CarrierDock", parent);
             dock.anchorMin = new Vector2(0.5f, 0f);
             dock.anchorMax = new Vector2(0.5f, 0f);
@@ -580,7 +597,7 @@ namespace AiRougue.Runtime.V4.UI.Persona
             for (int i = 0; i < 4; i++)
             {
                 int captured = i;
-                PersonaSkewGraphic bg = PersonaUiFactory.CreateSkewPanel("CarrierCard_" + i, dock, PersonaUiTheme.P3R.Bg, 12f, 2f, PersonaUiTheme.P3R.Border, new Vector2(5f, -5f), PersonaUiTheme.P3R.Shadow);
+                PersonaSkewGraphic bg = PersonaUiFactory.CreateSkewPanel("CarrierCard_" + i, dock, PersonaUiTheme.P5R.Bg, 12f, 1.4f, PersonaUiTheme.P5R.Border, new Vector2(5f, -5f), PersonaUiTheme.P5R.Shadow);
                 RectTransform cRt = bg.rectTransform;
                 cRt.anchorMin = new Vector2(0.5f, 0.5f);
                 cRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -591,28 +608,29 @@ namespace AiRougue.Runtime.V4.UI.Persona
                 Button click = bg.gameObject.AddComponent<Button>();
                 click.targetGraphic = bg;
                 click.onClick.AddListener(() => { if (captured >= 0) runManager.ToggleWorkshop(); });
+                bg.gameObject.AddComponent<UiMotionInteractable>().Configure(1.035f, 0.97f, false);
 
-                PersonaSkewGraphic acc = PersonaUiFactory.CreateSkewPanel("CardAccent", cRt, PersonaUiTheme.P3R.Accent, 8f);
+                PersonaSkewGraphic acc = PersonaUiFactory.CreateSkewPanel("CardAccent", cRt, i == 0 ? PersonaUiTheme.P5R.Accent : PersonaUiTheme.P5R.Border, 8f);
                 acc.rectTransform.anchorMin = new Vector2(0f, 1f);
                 acc.rectTransform.anchorMax = new Vector2(1f, 1f);
                 acc.rectTransform.pivot = new Vector2(0.5f, 1f);
                 acc.rectTransform.anchoredPosition = new Vector2(0f, -2f);
-                acc.rectTransform.sizeDelta = new Vector2(-10f, 5f);
+                acc.rectTransform.sizeDelta = new Vector2(-10f, 3f);
 
-                Text hdr = PersonaUiFactory.CreateText("Hdr", cRt, "-", 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Text hdr = PersonaUiFactory.CreateText("Hdr", cRt, "-", 15, PersonaUiTheme.P5R.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
                 hdr.rectTransform.anchorMin = new Vector2(0f, 1f);
                 hdr.rectTransform.anchorMax = new Vector2(1f, 1f);
                 hdr.rectTransform.pivot = new Vector2(0.5f, 1f);
                 hdr.rectTransform.anchoredPosition = new Vector2(0f, -10f);
                 hdr.rectTransform.sizeDelta = new Vector2(-24f, 24f);
 
-                Text sub = PersonaUiFactory.CreateText("Sub", cRt, "-", 12, PersonaUiTheme.P3R.TextMuted, TextAnchor.UpperLeft);
+                Text sub = PersonaUiFactory.CreateText("Sub", cRt, "-", 12, PersonaUiTheme.P5R.TextMuted, TextAnchor.UpperLeft);
                 sub.rectTransform.anchorMin = new Vector2(0f, 0f);
                 sub.rectTransform.anchorMax = new Vector2(1f, 1f);
                 sub.rectTransform.offsetMin = new Vector2(14f, 12f);
                 sub.rectTransform.offsetMax = new Vector2(-12f, -34f);
 
-                PersonaSkewGraphic cdFill = PersonaUiFactory.CreateSkewPanel("CdFill", cRt, PersonaUiTheme.P3R.AccentBright, 6f);
+                PersonaSkewGraphic cdFill = PersonaUiFactory.CreateSkewPanel("CdFill", cRt, PersonaUiTheme.P5R.StaminaFill, 6f);
                 cdFill.rectTransform.anchorMin = new Vector2(0f, 0f);
                 cdFill.rectTransform.anchorMax = new Vector2(1f, 0f);
                 cdFill.rectTransform.pivot = new Vector2(0f, 0f);
@@ -625,25 +643,43 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
         private void ApplyPalette(PersonaPalette pal)
         {
-            heroCardBg.Configure(pal.Bg, 14f, 2f, pal.Border, new Vector2(6f, -6f), pal.Shadow);
+            // 90% 哑光暗黑底色 + 暗钢细框；仅在血条/极细顶条/连击/主武器标保留 10% 手术级撞色亮点
+            heroCardBg.Configure(pal.Bg, 14f, 1.5f, pal.Border, new Vector2(6f, -6f), pal.Shadow);
             heroAccentBar.Configure(pal.Accent, 10f);
+            heroDraftBadge.color = pal.TextMuted;
+            heroRelicTitleText.color = pal.TextMuted;
             hpFillBar.Configure(pal.HpFill, 10f);
             hpGhostBar.Configure(pal.HpGhost, 10f);
             shieldFillBar.Configure(pal.ShieldFill, 8f);
             staminaFillBar.Configure(pal.StaminaFill, 8f);
             manaFillBar.Configure(pal.ManaFill, 8f);
-            naviBg.Configure(pal.BgCard, 12f, 2f, pal.Accent, new Vector2(5f, -5f), pal.Shadow);
+
+            naviBg.Configure(pal.Bg, 12f, 1.5f, pal.Border, new Vector2(5f, -5f), pal.Shadow);
             naviAccent.Configure(pal.Accent, 8f);
-            phaseBg.Configure(pal.Bg, 14f, 2f, pal.Border, new Vector2(6f, -6f), pal.Shadow);
+            naviTagText.color = (pal.Accent.g > 0.65f) ? Color.black : Color.white;
+
+            phaseBg.Configure(pal.Bg, 14f, 1.5f, pal.Border, new Vector2(6f, -6f), pal.Shadow);
             phaseStrip.Configure(pal.Accent, 10f);
-            traceBg.Configure(pal.Bg, 10f, 1.5f, pal.Border, new Vector2(4f, -4f), pal.Shadow);
-            comboBg.Configure(pal.Bg, 14f, 2.5f, pal.Accent, new Vector2(6f, -6f), pal.Shadow);
+            phaseWarnText.color = pal.TextMuted;
+            traceBg.Configure(pal.Bg, 10f, 1.2f, pal.BorderSubtle, new Vector2(4f, -4f), pal.Shadow);
+
+            // 连击标尺：唯一高撞色战斗爆发焦点
+            comboBg.Configure(pal.BgDeep, 14f, 2.2f, pal.Accent, new Vector2(6f, -6f), pal.Shadow);
+            comboNumText.color = pal.Contrast;
+            comboTagText.color = pal.Accent;
             comboDecayBar.Configure(pal.Accent, 8f);
-            toastBg.Configure(pal.BgCard, 12f, 2f, pal.AccentBright, new Vector2(5f, -5f), pal.Shadow);
+
+            interactBg.Configure(pal.Bg, 12f, 1.6f, pal.Accent, new Vector2(4f, -4f), pal.Shadow);
+            interactText.color = pal.Text;
+            toastBg.Configure(pal.BgDeep, 12f, 1.6f, pal.Border, new Vector2(5f, -5f), pal.Shadow);
+
             for (int i = 0; i < carrierCards.Length; i++)
             {
-                carrierCards[i].Bg.Configure(pal.Bg, 12f, 2f, i == 0 ? pal.Gold : pal.Border, new Vector2(5f, -5f), pal.Shadow);
-                carrierCards[i].Accent.Configure(i == 0 ? pal.Gold : pal.Accent, 8f);
+                Color stripCol = i == 0 ? pal.Accent : pal.Border;
+                Color rimCol = i == 0 ? new Color(pal.Accent.r, pal.Accent.g, pal.Accent.b, 0.55f) : pal.Border;
+                carrierCards[i].Bg.Configure(pal.Bg, 12f, 1.4f, rimCol, new Vector2(5f, -5f), pal.Shadow);
+                carrierCards[i].Accent.Configure(stripCol, 8f);
+                carrierCards[i].CdFill.Configure(i == 0 ? pal.Accent : pal.StaminaFill, 6f);
             }
         }
 
@@ -654,20 +690,16 @@ namespace AiRougue.Runtime.V4.UI.Persona
             Color tint = Color.clear;
             if (hurtFlashTimer > 0f)
             {
-                tint = new Color(0.95f, 0.08f, 0.14f, Mathf.Clamp01(hurtFlashTimer * 1.4f) * 0.55f);
+                tint = new Color(0.90f, 0.12f, 0.18f, Mathf.Clamp01(hurtFlashTimer * 1.4f) * 0.52f);
             }
             else if (hpRatio < 0.32f)
             {
-                float pulse = 0.16f + 0.16f * Mathf.Sin(Time.unscaledTime * 7.5f);
-                tint = new Color(0.92f, 0.10f, 0.15f, pulse);
+                float pulse = 0.14f + 0.14f * Mathf.Sin(Time.unscaledTime * 7.5f);
+                tint = new Color(0.88f, 0.12f, 0.18f, pulse);
             }
-            else if (runManager.IsInLornTrial)
+            else if (session.Phase == V4DayPhase.NightBoss || session.Phase == V4DayPhase.FinalBoss || runManager.IsInLornTrial)
             {
-                tint = new Color(0.95f, 0.72f, 0.22f, 0.16f);
-            }
-            else if (session.Phase == V4DayPhase.NightBoss || session.Phase == V4DayPhase.FinalBoss)
-            {
-                tint = new Color(0.88f, 0.10f, 0.18f, 0.14f);
+                tint = new Color(0.82f, 0.12f, 0.18f, 0.12f);
             }
             if (tint != lastVignetteColor)
             {
@@ -771,7 +803,15 @@ namespace AiRougue.Runtime.V4.UI.Persona
         private void UpdateBossBar(float udt, PersonaPalette pal, V4EnemyActor boss)
         {
             bool show = boss != null && boss.IsAlive;
-            if (bossGo.activeSelf != show) bossGo.SetActive(show);
+            if (bossGo.activeSelf != show)
+            {
+                bossGo.SetActive(show);
+                if (show)
+                {
+                    UiTween.DOFade(bossGo, 0f, 1f, 0.22f, UiEase.OutCubic);
+                    UiTween.DOAnchorPosFrom(bossBg.rectTransform, new Vector2(0f, -60f), new Vector2(0f, -114f), 0.30f, UiEase.OutBack);
+                }
+            }
             if (!show) return;
 
             if (boss.ActorId != lastBossId)
@@ -844,14 +884,17 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
             if (inPoison)
             {
+                phaseWarnText.color = PersonaUiTheme.P5R.Danger;
                 phaseWarnText.text = "⚠ 处于蚀环毒雾中！按 [M] 查看安全区并立即撤离！";
             }
             else if (runManager.AltarChallengeRemaining > 0)
             {
+                phaseWarnText.color = PersonaUiTheme.P5R.Text;
                 phaseWarnText.text = "★ 法则祭坛试炼中 — 剩余守卫 " + runManager.AltarChallengeRemaining + " 名";
             }
             else
             {
+                phaseWarnText.color = PersonaUiTheme.P5R.TextMuted;
                 phaseWarnText.text = "WASD走位 | 左键普攻 | 右键/Q/Space主动 | E拾取交互 | Tab工坊 | M地图 | J校勘";
             }
         }
@@ -908,19 +951,35 @@ namespace AiRougue.Runtime.V4.UI.Persona
 
                 float ratio = (plan != null && plan.IsOverloaded) ? 0.25f : 1f;
                 slot.CdFill.rectTransform.anchorMax = new Vector2(ratio, 0f);
-                slot.CdFill.color = (plan != null && plan.IsOverloaded) ? pal.Danger : (isWeapon ? pal.Gold : pal.AccentBright);
+                slot.CdFill.color = (plan != null && plan.IsOverloaded) ? pal.Danger : (isWeapon ? pal.Accent : pal.StaminaFill);
             }
         }
 
         private void UpdateInteractAndToast()
         {
             bool showInteract = !string.IsNullOrEmpty(runManager.NearbyInteractPrompt) && !runManager.IsPausedForUi;
-            if (interactGo.activeSelf != showInteract) interactGo.SetActive(showInteract);
+            if (interactGo.activeSelf != showInteract)
+            {
+                interactGo.SetActive(showInteract);
+                if (showInteract)
+                {
+                    UiTween.DOFade(interactGo, 0f, 1f, 0.14f, UiEase.OutCubic);
+                    UiTween.DOScaleFrom(interactBg.rectTransform, new Vector3(0.92f, 0.92f, 1f), Vector3.one, 0.18f, UiEase.OutBack);
+                }
+            }
             if (showInteract) interactText.text = runManager.NearbyInteractPrompt;
 
             string toast = runManager.ToastMessage;
             bool showToast = !string.IsNullOrEmpty(toast);
-            if (toastGo.activeSelf != showToast) toastGo.SetActive(showToast);
+            if (toastGo.activeSelf != showToast)
+            {
+                toastGo.SetActive(showToast);
+                if (showToast)
+                {
+                    UiTween.DOFade(toastGo, 0f, 1f, 0.14f, UiEase.OutCubic);
+                    UiTween.DOAnchorPosFrom(toastBg.rectTransform, new Vector2(0f, -184f), new Vector2(0f, -206f), 0.22f, UiEase.OutBack);
+                }
+            }
             if (showToast) toastText.text = toast;
         }
 

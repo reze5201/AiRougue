@@ -41,7 +41,8 @@ namespace AiRougue.Runtime.Combat.Visual
         private static readonly int StatusAmountId = Shader.PropertyToID("_StatusAmount");
 
         private static Material sharedRigMaterial;
-        private static readonly Dictionary<string, Sprite> PartSpriteCache = new Dictionary<string, Sprite>(32);
+        private static readonly Dictionary<string, Sprite> PartSpriteCache = new Dictionary<string, Sprite>(64);
+        private static readonly Dictionary<string, Sprite> LoadedArtPartCache = new Dictionary<string, Sprite>(32);
 
         private UnityEngine.Camera cachedCamera;
         private MaterialPropertyBlock propBlock;
@@ -469,9 +470,28 @@ namespace AiRougue.Runtime.Combat.Visual
                 Destroy(transform.GetChild(i).gameObject);
             }
             allRenderers.Clear();
+            eyesTf = null;
+            scarf0 = null;
+            scarf1 = null;
+            scarf2 = null;
 
             Color inkOutline = new Color(0.10f, 0.12f, 0.20f, 1f);
             RigPalette pal = GetPresetPalette(activePreset);
+            bool isHero = activePreset == RigCharacterPreset.HeroYubai;
+
+            // 尝试加载手绘分件透明贴图（优先 Assets/Resources/RigParts/，缺失则自动回退程序化几何部件）
+            Sprite artHead = LoadRigPartSprite(GetHeadPartName(activePreset));
+            Sprite artTorso = LoadRigPartSprite(isHero ? "hero_torso" : "base_torso");
+            Sprite artCloak = LoadRigPartSprite(isHero ? "hero_cloak" : "base_cloak");
+            Sprite artArm = LoadRigPartSprite(isHero ? "hero_arm" : "base_arm");
+            Sprite artLeg = LoadRigPartSprite(isHero ? "hero_leg" : "base_leg");
+            Sprite artScarfCollar = isHero ? LoadRigPartSprite("hero_scarf_collar") : null;
+            Sprite artScarfTail = isHero ? LoadRigPartSprite("hero_scarf_tail") : null;
+
+            Color bodyTint = isHero ? Color.white : BoostTint(pal.Torso);
+            Color cloakTint = isHero ? Color.white : BoostTint(pal.Cloak);
+            Color armTint = isHero ? Color.white : BoostTint(pal.Arm);
+            Color legTint = isHero ? Color.white : BoostTint(pal.Leg);
 
             // 地面柔和投影
             GameObject shadowGo = new GameObject("GroundShadow");
@@ -484,79 +504,138 @@ namespace AiRougue.Runtime.Combat.Visual
 
             flipPivot = CreateNode("FlipPivot", transform, Vector3.zero);
             rootBone = CreateNode("RootBone", flipPivot, Vector3.zero);
-            hipBone = CreateNode("HipBone", rootBone, new Vector3(0f, 0.36f, 0f));
+            hipBone = CreateNode("HipBone", rootBone, new Vector3(0f, 0.38f, 0f));
 
             // 双腿（骨盆子节点）
-            legLBone = CreateNode("LegLBone", hipBone, new Vector3(-0.12f, -0.02f, 0.02f));
-            AddLimbPart(legLBone, "LegL", GetOrCreateCapsuleSprite("leg_" + activePreset, pal.Leg, inkOutline), new Vector3(0f, -0.17f, 0f), new Vector3(0.24f, 0.40f, 1f), -4);
+            legLBone = CreateNode("LegLBone", hipBone, new Vector3(-0.11f, 0.00f, 0.02f));
+            SpriteRenderer legLSr = AddLimbPart(
+                legLBone,
+                "LegL",
+                artLeg != null ? artLeg : GetOrCreateCapsuleSprite("leg_" + activePreset, pal.Leg, inkOutline),
+                artLeg != null ? new Vector3(0.01f, -0.19f, 0f) : new Vector3(0f, -0.17f, 0f),
+                artLeg != null ? new Vector3(0.50f, 0.50f, 1f) : new Vector3(0.24f, 0.40f, 1f),
+                -4);
+            if (artLeg != null) legLSr.color = legTint;
 
-            legRBone = CreateNode("LegRBone", hipBone, new Vector3(0.12f, -0.02f, -0.02f));
-            AddLimbPart(legRBone, "LegR", GetOrCreateCapsuleSprite("leg_" + activePreset, pal.Leg, inkOutline), new Vector3(0f, -0.17f, 0f), new Vector3(0.24f, 0.40f, 1f), 2);
+            legRBone = CreateNode("LegRBone", hipBone, new Vector3(0.11f, 0.00f, -0.02f));
+            SpriteRenderer legRSr = AddLimbPart(
+                legRBone,
+                "LegR",
+                artLeg != null ? artLeg : GetOrCreateCapsuleSprite("leg_" + activePreset, pal.Leg, inkOutline),
+                artLeg != null ? new Vector3(0.01f, -0.19f, 0f) : new Vector3(0f, -0.17f, 0f),
+                artLeg != null ? new Vector3(0.50f, 0.50f, 1f) : new Vector3(0.24f, 0.40f, 1f),
+                2);
+            if (artLeg != null) legRSr.color = legTint;
 
             // 躯干
             torsoBone = CreateNode("TorsoBone", hipBone, new Vector3(0f, 0.04f, 0f));
 
             // 背后斗篷/披风
-            backCloakBone = CreateNode("BackCloakBone", torsoBone, new Vector3(-0.08f, 0.42f, 0.05f));
-            AddLimbPart(backCloakBone, "Cloak", GetOrCreateTrapezoidSprite("cloak_" + activePreset, pal.Cloak, inkOutline), new Vector3(-0.10f, -0.26f, 0f), new Vector3(0.66f, 0.62f, 1f), -8);
+            backCloakBone = CreateNode("BackCloakBone", torsoBone, new Vector3(-0.04f, 0.46f, 0.05f));
+            SpriteRenderer cloakSr = AddLimbPart(
+                backCloakBone,
+                "Cloak",
+                artCloak != null ? artCloak : GetOrCreateTrapezoidSprite("cloak_" + activePreset, pal.Cloak, inkOutline),
+                artCloak != null ? new Vector3(-0.06f, -0.26f, 0f) : new Vector3(-0.10f, -0.26f, 0f),
+                artCloak != null ? new Vector3(0.78f, 0.78f, 1f) : new Vector3(0.66f, 0.62f, 1f),
+                -8);
+            if (artCloak != null) cloakSr.color = cloakTint;
 
             // 躯干上衣
-            AddLimbPart(torsoBone, "TorsoVis", GetOrCreateRoundedBoxSprite("torso_" + activePreset, pal.Torso, pal.Trim, inkOutline), new Vector3(0f, 0.24f, 0f), new Vector3(0.50f, 0.52f, 1f), 0);
+            SpriteRenderer torsoSr = AddLimbPart(
+                torsoBone,
+                "TorsoVis",
+                artTorso != null ? artTorso : GetOrCreateRoundedBoxSprite("torso_" + activePreset, pal.Torso, pal.Trim, inkOutline),
+                new Vector3(0f, 0.24f, 0f),
+                artTorso != null ? new Vector3(0.64f, 0.64f, 1f) : new Vector3(0.50f, 0.52f, 1f),
+                0);
+            if (artTorso != null) torsoSr.color = bodyTint;
 
-            // 主角专属：斜挎十二格木质活字匣 + 铜笔尖胸针
-            if (activePreset == RigCharacterPreset.HeroYubai)
+            if (artTorso == null && isHero)
             {
                 AddLimbPart(torsoBone, "TypeBox", GetOrCreateRoundedBoxSprite("typebox", new Color(0.58f, 0.39f, 0.22f), new Color(0.95f, 0.82f, 0.42f), inkOutline), new Vector3(-0.22f, 0.08f, -0.03f), new Vector3(0.26f, 0.20f, 1f), 4);
                 AddLimbPart(torsoBone, "NibBrooch", GetOrCreateOvalSprite("brooch_gold", new Color(0.98f, 0.80f, 0.26f), inkOutline, 32, 32), new Vector3(0.05f, 0.38f, -0.04f), new Vector3(0.11f, 0.11f, 1f), 6);
             }
             else if (activePreset == RigCharacterPreset.VolcanoGolem)
             {
-                // 窑心傀儡：发光蜜金窑腹
-                AddLimbPart(torsoBone, "KilnBelly", GetOrCreateOvalSprite("kiln_glow", new Color(1.0f, 0.62f, 0.16f), inkOutline, 48, 48), new Vector3(0.05f, 0.22f, -0.04f), new Vector3(0.28f, 0.28f, 1f), 5);
+                AddLimbPart(torsoBone, "KilnBelly", GetOrCreateOvalSprite("kiln_glow", new Color(1.0f, 0.62f, 0.16f), inkOutline, 48, 48), new Vector3(0.05f, 0.22f, -0.04f), new Vector3(0.24f, 0.24f, 1f), 5);
             }
 
-            // 3 节物理飘带（主角为醒目珊瑚红书签长围巾，其余为各自生态飘带）
+            // 物理飘带围巾（主角挂接手绘珊瑚红书签尾带，随奔跑/攻击物理弹簧飘扬）
             if (pal.HasScarf)
             {
-                scarf0 = CreateNode("Scarf0", torsoBone, new Vector3(-0.14f, 0.44f, 0.03f));
-                AddLimbPart(scarf0, "ScarfSeg0", GetOrCreateCapsuleSprite("scarf_" + activePreset, pal.Scarf, inkOutline), new Vector3(-0.16f, -0.02f, 0f), new Vector3(0.36f, 0.15f, 1f), -5);
-                scarf1 = CreateNode("Scarf1", scarf0, new Vector3(-0.28f, -0.02f, 0f));
-                AddLimbPart(scarf1, "ScarfSeg1", GetOrCreateCapsuleSprite("scarf_" + activePreset, pal.Scarf, inkOutline), new Vector3(-0.15f, 0f, 0f), new Vector3(0.34f, 0.14f, 1f), -6);
-                scarf2 = CreateNode("Scarf2", scarf1, new Vector3(-0.26f, 0f, 0f));
-                AddLimbPart(scarf2, "ScarfSeg2", GetOrCreateTrapezoidSprite("scarf_tip_" + activePreset, pal.Scarf, inkOutline), new Vector3(-0.14f, 0f, 0f), new Vector3(0.30f, 0.15f, 1f), -7);
+                scarf0 = CreateNode("Scarf0", torsoBone, new Vector3(-0.12f, 0.45f, 0.03f));
+                if (artScarfTail != null)
+                {
+                    AddLimbPart(scarf0, "ScarfTailArt", artScarfTail, new Vector3(-0.26f, -0.02f, 0f), new Vector3(0.68f, 0.68f, 1f), -5);
+                }
+                else
+                {
+                    AddLimbPart(scarf0, "ScarfSeg0", GetOrCreateCapsuleSprite("scarf_" + activePreset, pal.Scarf, inkOutline), new Vector3(-0.16f, -0.02f, 0f), new Vector3(0.36f, 0.15f, 1f), -5);
+                    scarf1 = CreateNode("Scarf1", scarf0, new Vector3(-0.28f, -0.02f, 0f));
+                    AddLimbPart(scarf1, "ScarfSeg1", GetOrCreateCapsuleSprite("scarf_" + activePreset, pal.Scarf, inkOutline), new Vector3(-0.15f, 0f, 0f), new Vector3(0.34f, 0.14f, 1f), -6);
+                    scarf2 = CreateNode("Scarf2", scarf1, new Vector3(-0.26f, 0f, 0f));
+                    AddLimbPart(scarf2, "ScarfSeg2", GetOrCreateTrapezoidSprite("scarf_tip_" + activePreset, pal.Scarf, inkOutline), new Vector3(-0.14f, 0f, 0f), new Vector3(0.30f, 0.15f, 1f), -7);
+                }
             }
 
             // 左臂（副手）
-            armLBone = CreateNode("ArmLBone", torsoBone, new Vector3(-0.22f, 0.38f, 0.03f));
-            AddLimbPart(armLBone, "ArmL", GetOrCreateCapsuleSprite("arm_" + activePreset, pal.Arm, inkOutline), new Vector3(0f, -0.15f, 0f), new Vector3(0.20f, 0.34f, 1f), -3);
-            offhandWeaponPivot = CreateNode("OffhandWeapon", armLBone, new Vector3(0.02f, -0.28f, -0.01f));
+            armLBone = CreateNode("ArmLBone", torsoBone, new Vector3(-0.18f, 0.39f, 0.03f));
+            SpriteRenderer armLSr = AddLimbPart(
+                armLBone,
+                "ArmL",
+                artArm != null ? artArm : GetOrCreateCapsuleSprite("arm_" + activePreset, pal.Arm, inkOutline),
+                artArm != null ? new Vector3(0f, -0.17f, 0f) : new Vector3(0f, -0.15f, 0f),
+                artArm != null ? new Vector3(0.48f, 0.48f, 1f) : new Vector3(0.20f, 0.34f, 1f),
+                -3);
+            if (artArm != null) armLSr.color = armTint;
+            offhandWeaponPivot = CreateNode("OffhandWeapon", armLBone, new Vector3(0.02f, artArm != null ? -0.34f : -0.28f, -0.01f));
             offhandRenderer = AddLimbPart(offhandWeaponPivot, "OffhandVis", null, new Vector3(0.14f, 0.02f, 0f), Vector3.one, -2);
 
-            // 头部（2.5 头身大头比例，剪影超清晰！）
-            headBone = CreateNode("HeadBone", torsoBone, new Vector3(0f, 0.48f, -0.02f));
-            AddLimbPart(headBone, "HeadBase", GetOrCreateOvalSprite("head_" + activePreset, pal.Skin, inkOutline, 80, 76), new Vector3(0f, 0.25f, 0f), new Vector3(0.58f, 0.54f, 1f), 5);
-            AddLimbPart(headBone, "HairCrown", GetOrCreateHairSprite("hair_" + activePreset, pal.Hair, pal.HairStreak, inkOutline), new Vector3(-0.02f, 0.34f, -0.01f), new Vector3(0.66f, 0.46f, 1f), 7);
-
-            // 灵动眨眼双眸
-            eyesTf = CreateNode("Eyes", headBone, new Vector3(0.10f, 0.22f, -0.02f));
-            AddLimbPart(eyesTf, "EyeL", GetOrCreateOvalSprite("eye_" + activePreset, pal.Eye, Color.clear, 20, 24), new Vector3(-0.08f, 0f, 0f), new Vector3(0.085f, 0.11f, 1f), 8);
-            AddLimbPart(eyesTf, "EyeR", GetOrCreateOvalSprite("eye_" + activePreset, pal.Eye, Color.clear, 20, 24), new Vector3(0.08f, 0f, 0f), new Vector3(0.085f, 0.11f, 1f), 8);
+            // 头部（2.5 头身大头比例，优先使用手绘角色/怪物头部立绘）
+            headBone = CreateNode("HeadBone", torsoBone, new Vector3(0f, 0.46f, -0.02f));
+            if (artHead != null)
+            {
+                float headScale = isHero ? 0.78f : 0.80f;
+                AddLimbPart(headBone, "HeadArt", artHead, new Vector3(0.02f, 0.30f, 0f), new Vector3(headScale, headScale, 1f), 7);
+            }
+            else
+            {
+                AddLimbPart(headBone, "HeadBase", GetOrCreateOvalSprite("head_" + activePreset, pal.Skin, inkOutline, 80, 76), new Vector3(0f, 0.25f, 0f), new Vector3(0.58f, 0.54f, 1f), 5);
+                AddLimbPart(headBone, "HairCrown", GetOrCreateHairSprite("hair_" + activePreset, pal.Hair, pal.HairStreak, inkOutline), new Vector3(-0.02f, 0.34f, -0.01f), new Vector3(0.66f, 0.46f, 1f), 7);
+                eyesTf = CreateNode("Eyes", headBone, new Vector3(0.10f, 0.22f, -0.02f));
+                AddLimbPart(eyesTf, "EyeL", GetOrCreateOvalSprite("eye_" + activePreset, pal.Eye, Color.clear, 20, 24), new Vector3(-0.08f, 0f, 0f), new Vector3(0.085f, 0.11f, 1f), 8);
+                AddLimbPart(eyesTf, "EyeR", GetOrCreateOvalSprite("eye_" + activePreset, pal.Eye, Color.clear, 20, 24), new Vector3(0.08f, 0f, 0f), new Vector3(0.085f, 0.11f, 1f), 8);
+            }
 
             // 主角专属珊瑚红围巾领圈
-            if (activePreset == RigCharacterPreset.HeroYubai)
+            if (isHero)
             {
-                AddLimbPart(headBone, "ScarfCollar", GetOrCreateCapsuleSprite("collar_coral", pal.Scarf, inkOutline), new Vector3(0f, 0.01f, -0.03f), new Vector3(0.52f, 0.17f, 1f), 9);
+                if (artScarfCollar != null)
+                {
+                    AddLimbPart(headBone, "ScarfCollarArt", artScarfCollar, new Vector3(0.01f, 0.03f, -0.03f), new Vector3(0.50f, 0.50f, 1f), 9);
+                }
+                else
+                {
+                    AddLimbPart(headBone, "ScarfCollar", GetOrCreateCapsuleSprite("collar_coral", pal.Scarf, inkOutline), new Vector3(0f, 0.01f, -0.03f), new Vector3(0.52f, 0.17f, 1f), 9);
+                }
             }
-            else if (activePreset == RigCharacterPreset.PaperMinion)
+            else if (artHead == null && activePreset == RigCharacterPreset.PaperMinion)
             {
-                // 折纸墨偶额头朱砂印
                 AddLimbPart(headBone, "RedSeal", GetOrCreateRoundedBoxSprite("seal_red", new Color(0.92f, 0.18f, 0.18f), new Color(1f, 0.85f, 0.4f), inkOutline), new Vector3(0.06f, 0.34f, -0.03f), new Vector3(0.14f, 0.14f, 1f), 9);
             }
 
             // 右臂（主手武器挂点）
-            armRBone = CreateNode("ArmRBone", torsoBone, new Vector3(0.22f, 0.38f, -0.04f));
-            AddLimbPart(armRBone, "ArmR", GetOrCreateCapsuleSprite("arm_" + activePreset, pal.Arm, inkOutline), new Vector3(0f, -0.15f, 0f), new Vector3(0.20f, 0.34f, 1f), 10);
-            weaponPivot = CreateNode("WeaponPivot", armRBone, new Vector3(0.04f, -0.28f, -0.02f));
+            armRBone = CreateNode("ArmRBone", torsoBone, new Vector3(0.18f, 0.39f, -0.04f));
+            SpriteRenderer armRSr = AddLimbPart(
+                armRBone,
+                "ArmR",
+                artArm != null ? artArm : GetOrCreateCapsuleSprite("arm_" + activePreset, pal.Arm, inkOutline),
+                artArm != null ? new Vector3(0f, -0.17f, 0f) : new Vector3(0f, -0.15f, 0f),
+                artArm != null ? new Vector3(0.48f, 0.48f, 1f) : new Vector3(0.20f, 0.34f, 1f),
+                10);
+            if (artArm != null) armRSr.color = armTint;
+            weaponPivot = CreateNode("WeaponPivot", armRBone, new Vector3(0.03f, artArm != null ? -0.34f : -0.28f, -0.02f));
             weaponRenderer = AddLimbPart(weaponPivot, "WeaponVis", null, new Vector3(0.22f, 0.04f, 0f), Vector3.one, 12);
 
             ApplyWeaponSprites();
@@ -567,50 +646,177 @@ namespace AiRougue.Runtime.Combat.Visual
         private void ApplyWeaponSprites()
         {
             Color ink = new Color(0.10f, 0.12f, 0.20f, 1f);
-            if (offhandRenderer != null) offhandRenderer.sprite = null;
+            if (offhandRenderer != null)
+            {
+                offhandRenderer.sprite = null;
+                offhandRenderer.color = Color.white;
+            }
 
             if (weaponRenderer == null) return;
+            weaponRenderer.color = Color.white;
+
             switch (activeWeapon)
             {
                 case RigWeaponVisualKind.TwinDaggers:
-                    weaponRenderer.sprite = GetOrCreateSwordSprite("wpn_dagger_black", new Color(0.18f, 0.22f, 0.32f), new Color(0.92f, 0.24f, 0.24f), ink);
-                    weaponRenderer.transform.localPosition = new Vector3(0.24f, 0.05f, 0f);
-                    weaponRenderer.transform.localScale = new Vector3(0.66f, 0.28f, 1f);
-                    if (offhandRenderer != null)
+                {
+                    Sprite artDagger = LoadRigPartSprite("wpn_twin_daggers");
+                    if (artDagger != null)
                     {
-                        offhandRenderer.sprite = GetOrCreateSwordSprite("wpn_dagger_white", new Color(0.97f, 0.95f, 0.90f), new Color(0.92f, 0.24f, 0.24f), ink);
-                        offhandRenderer.transform.localPosition = new Vector3(0.20f, 0.04f, 0f);
-                        offhandRenderer.transform.localScale = new Vector3(0.60f, 0.26f, 1f);
+                        weaponRenderer.sprite = artDagger;
+                        weaponRenderer.transform.localPosition = new Vector3(0.28f, 0.03f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.86f, 0.86f, 1f);
+                        if (offhandRenderer != null)
+                        {
+                            offhandRenderer.sprite = artDagger;
+                            offhandRenderer.color = new Color(0.92f, 0.96f, 1.0f, 1f);
+                            offhandRenderer.transform.localPosition = new Vector3(0.22f, 0.02f, 0f);
+                            offhandRenderer.transform.localScale = new Vector3(0.76f, 0.76f, 1f);
+                        }
+                    }
+                    else
+                    {
+                        weaponRenderer.sprite = GetOrCreateSwordSprite("wpn_dagger_black", new Color(0.18f, 0.22f, 0.32f), new Color(0.92f, 0.24f, 0.24f), ink);
+                        weaponRenderer.transform.localPosition = new Vector3(0.24f, 0.05f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.66f, 0.28f, 1f);
+                        if (offhandRenderer != null)
+                        {
+                            offhandRenderer.sprite = GetOrCreateSwordSprite("wpn_dagger_white", new Color(0.97f, 0.95f, 0.90f), new Color(0.92f, 0.24f, 0.24f), ink);
+                            offhandRenderer.transform.localPosition = new Vector3(0.20f, 0.04f, 0f);
+                            offhandRenderer.transform.localScale = new Vector3(0.60f, 0.26f, 1f);
+                        }
                     }
                     break;
+                }
 
                 case RigWeaponVisualKind.StarfallBow:
                 case RigWeaponVisualKind.EnemyBow:
-                    weaponRenderer.sprite = GetOrCreateBowSprite("wpn_bow_" + activeWeapon, activeWeapon == RigWeaponVisualKind.StarfallBow ? new Color(0.18f, 0.28f, 0.56f) : new Color(0.32f, 0.64f, 0.78f), new Color(0.98f, 0.84f, 0.32f), ink);
-                    weaponRenderer.transform.localPosition = new Vector3(0.20f, 0.08f, 0f);
-                    weaponRenderer.transform.localScale = new Vector3(0.46f, 0.86f, 1f);
+                {
+                    Sprite artBow = LoadRigPartSprite("wpn_starfall_bow");
+                    if (artBow != null)
+                    {
+                        weaponRenderer.sprite = artBow;
+                        weaponRenderer.color = activeWeapon == RigWeaponVisualKind.StarfallBow ? Color.white : new Color(0.76f, 0.94f, 1.0f, 1f);
+                        weaponRenderer.transform.localPosition = new Vector3(0.14f, 0.06f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.98f, 0.98f, 1f);
+                    }
+                    else
+                    {
+                        weaponRenderer.sprite = GetOrCreateBowSprite("wpn_bow_" + activeWeapon, activeWeapon == RigWeaponVisualKind.StarfallBow ? new Color(0.18f, 0.28f, 0.56f) : new Color(0.32f, 0.64f, 0.78f), new Color(0.98f, 0.84f, 0.32f), ink);
+                        weaponRenderer.transform.localPosition = new Vector3(0.20f, 0.08f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.46f, 0.86f, 1f);
+                    }
                     break;
+                }
 
                 case RigWeaponVisualKind.AbyssStaff:
                 case RigWeaponVisualKind.EnemyLantern:
-                    weaponRenderer.sprite = GetOrCreateStaffSprite("wpn_staff_" + activeWeapon, new Color(0.38f, 0.26f, 0.18f), activeWeapon == RigWeaponVisualKind.AbyssStaff ? new Color(0.98f, 0.82f, 0.30f) : new Color(0.55f, 0.96f, 0.42f), ink);
-                    weaponRenderer.transform.localPosition = new Vector3(0.22f, 0.16f, 0f);
-                    weaponRenderer.transform.localScale = new Vector3(0.36f, 1.05f, 1f);
+                {
+                    Sprite artStaff = LoadRigPartSprite("wpn_abyss_staff");
+                    if (artStaff != null)
+                    {
+                        weaponRenderer.sprite = artStaff;
+                        weaponRenderer.color = activeWeapon == RigWeaponVisualKind.AbyssStaff ? Color.white : new Color(0.76f, 1.0f, 0.72f, 1f);
+                        weaponRenderer.transform.localPosition = new Vector3(0.14f, 0.24f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(1.16f, 1.16f, 1f);
+                    }
+                    else
+                    {
+                        weaponRenderer.sprite = GetOrCreateStaffSprite("wpn_staff_" + activeWeapon, new Color(0.38f, 0.26f, 0.18f), activeWeapon == RigWeaponVisualKind.AbyssStaff ? new Color(0.98f, 0.82f, 0.30f) : new Color(0.55f, 0.96f, 0.42f), ink);
+                        weaponRenderer.transform.localPosition = new Vector3(0.22f, 0.16f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.36f, 1.05f, 1f);
+                    }
                     break;
+                }
 
                 case RigWeaponVisualKind.TitanHammer:
                 case RigWeaponVisualKind.EnemyClub:
-                    weaponRenderer.sprite = GetOrCreateHammerSprite("wpn_hammer_" + activeWeapon, new Color(0.42f, 0.32f, 0.22f), new Color(0.84f, 0.64f, 0.24f), new Color(0.92f, 0.20f, 0.20f), ink);
-                    weaponRenderer.transform.localPosition = new Vector3(0.26f, 0.14f, 0f);
-                    weaponRenderer.transform.localScale = new Vector3(0.62f, 0.92f, 1f);
+                {
+                    Sprite artHammer = LoadRigPartSprite("wpn_titan_hammer");
+                    if (artHammer != null)
+                    {
+                        weaponRenderer.sprite = artHammer;
+                        weaponRenderer.color = activeWeapon == RigWeaponVisualKind.TitanHammer ? Color.white : new Color(0.86f, 0.74f, 0.72f, 1f);
+                        weaponRenderer.transform.localPosition = new Vector3(0.18f, 0.20f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(1.02f, 1.02f, 1f);
+                    }
+                    else
+                    {
+                        weaponRenderer.sprite = GetOrCreateHammerSprite("wpn_hammer_" + activeWeapon, new Color(0.42f, 0.32f, 0.22f), new Color(0.84f, 0.64f, 0.24f), new Color(0.92f, 0.20f, 0.20f), ink);
+                        weaponRenderer.transform.localPosition = new Vector3(0.26f, 0.14f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.62f, 0.92f, 1f);
+                    }
                     break;
+                }
 
                 default:
-                    weaponRenderer.sprite = GetOrCreateSwordSprite("wpn_spear", new Color(0.84f, 0.88f, 0.92f), new Color(0.76f, 0.56f, 0.26f), ink);
-                    weaponRenderer.transform.localPosition = new Vector3(0.28f, 0.06f, 0f);
-                    weaponRenderer.transform.localScale = new Vector3(0.82f, 0.24f, 1f);
+                {
+                    Sprite artBlade = LoadRigPartSprite("wpn_twin_daggers");
+                    if (artBlade != null)
+                    {
+                        weaponRenderer.sprite = artBlade;
+                        weaponRenderer.color = new Color(0.86f, 0.90f, 0.96f, 1f);
+                        weaponRenderer.transform.localPosition = new Vector3(0.30f, 0.05f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.98f, 0.72f, 1f);
+                    }
+                    else
+                    {
+                        weaponRenderer.sprite = GetOrCreateSwordSprite("wpn_spear", new Color(0.84f, 0.88f, 0.92f), new Color(0.76f, 0.56f, 0.26f), ink);
+                        weaponRenderer.transform.localPosition = new Vector3(0.28f, 0.06f, 0f);
+                        weaponRenderer.transform.localScale = new Vector3(0.82f, 0.24f, 1f);
+                    }
                     break;
+                }
             }
+        }
+
+        private static string GetHeadPartName(RigCharacterPreset preset)
+        {
+            switch (preset)
+            {
+                case RigCharacterPreset.HeroYubai: return "hero_head";
+                case RigCharacterPreset.BoneSoldier: return "enemy_bone_head";
+                case RigCharacterPreset.SwampFrog: return "enemy_swamp_head";
+                case RigCharacterPreset.WindArcher: return "enemy_wind_head";
+                case RigCharacterPreset.WoodBeetle: return "enemy_beetle_head";
+                case RigCharacterPreset.VolcanoGolem: return "enemy_golem_head";
+                case RigCharacterPreset.FrostGuard: return "enemy_frost_head";
+                case RigCharacterPreset.PaperMinion: return "minion_paper_head";
+                default: return "hero_head";
+            }
+        }
+
+        private static Color BoostTint(Color c)
+        {
+            return new Color(
+                Mathf.Clamp01(c.r * 1.15f + 0.08f),
+                Mathf.Clamp01(c.g * 1.15f + 0.08f),
+                Mathf.Clamp01(c.b * 1.15f + 0.08f),
+                1f);
+        }
+
+        private static Sprite LoadRigPartSprite(string partName)
+        {
+            if (string.IsNullOrEmpty(partName)) return null;
+            Sprite cached;
+            if (LoadedArtPartCache.TryGetValue(partName, out cached))
+            {
+                return cached;
+            }
+
+            string resPath = "RigParts/" + partName;
+            Sprite sp = Resources.Load<Sprite>(resPath);
+            if (sp == null)
+            {
+                Texture2D tex = Resources.Load<Texture2D>(resPath);
+                if (tex != null)
+                {
+                    sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 256f);
+                    sp.name = partName + "_RuntimeSprite";
+                }
+            }
+
+            LoadedArtPartCache[partName] = sp;
+            return sp;
         }
 
         private SpriteRenderer AddLimbPart(Transform parent, string name, Sprite sp, Vector3 localPos, Vector3 localScale, int sortOrder)
